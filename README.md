@@ -1,8 +1,5 @@
 <p align="center">
-<img width="100" height="100" alt="txtlogo" src="https://github.com/user-attachments/assets/7144c33d-19d5-498f-ab30-a60d0f19187a" />
-# CoxistAi
-</p>
-
+<img width="70" height="70" alt="txtlogo" src="https://github.com/user-attachments/assets/7144c33d-19d5-498f-ab30-a60d0f19187a" />
 
 > Cross-platform analytics for creators. Connect your social accounts, see how your audience grows across them, and get AI-guided goals to grow faster.
 
