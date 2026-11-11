@@ -8,7 +8,7 @@ Draft v1 · 9 November 2026 · Audience: founder, designers and coding agents
    Staged plan. v1 ships monitoring only. The AI Content Strategist (content discovery, plus title, thumbnail and strategy recommendations), the content fixer (hook, script, title, tags and thumbnail feedback) and the work on their risks come in the next version stage (section 14).
 2. Scope
    In scope for v1
-   • Platforms: YouTube, Instagram, Facebook
+   • Platforms: YouTube, Instagram, Facebook, built in that order
    • Monitoring dashboard: views and impressions, follower or subscriber growth over time, reach and engagement (likes, comments, shares), top-performing content per platform
    • AI: OKR suggestions and a weekly plain-language performance summary
    • Identity pills per connected platform (optional)
@@ -206,8 +206,8 @@ Suggested layout
 • packages/db: Prisma schema and client
 • packages/shared: types, validation schemas, plan config, pill blocklist
 • packages/ai: prompts and output schemas 9. Integration notes
-• YouTube: Google Cloud project with the YouTube Data API and the YouTube Analytics API enabled, read-only scopes. Sensitive scopes need Google's OAuth verification, so start early.
-• Instagram and Facebook: one Meta developer app covers both. Needs the right permissions, app review and business verification where required. Instagram expects professional accounts.
+• YouTube: Google Cloud project with the YouTube Data API v3 and the YouTube Analytics API, both already enabled. Read-only scopes. Sensitive scopes need Google's OAuth verification, so start early.
+• Instagram and Facebook: one Meta developer app covers both. Build order is YouTube first, then Instagram, then Facebook. Needs the right permissions, app review and business verification where required. Instagram expects professional accounts.
 • Exact scopes, permissions and quotas change. Agents must check the official docs before implementing and record the chosen scopes in the decision log. 10. Non-functional requirements
 • Security: tokens encrypted at rest, never logged, never sent to the browser. Read-only scopes.
 • Privacy: store only metrics and public content metadata. Users can disconnect a platform and delete their account. A privacy policy and platform data-use disclosures are needed before launch.
@@ -249,9 +249,9 @@ Definition of done for any task
 • A short note explains what changed and what was not done 13. Build order
 
 1. M0: monorepo, auth, database, CI
-2. M1: YouTube connect, sync and dashboard. Start Google OAuth verification now.
-3. M2: Meta connect (Instagram and Facebook), sync and dashboards. Start Meta app review now.
-4. M3: combined comparison view and top content
+2. M1: YouTube connect, sync and dashboard, built first. The YouTube Data API v3 and YouTube Analytics API are already enabled in the Google Cloud project. Start Google OAuth verification now.
+3. M2: Instagram connect, sync and dashboard, built second. Start Meta app review now, covering the Instagram and Facebook permissions together.
+4. M3: Facebook connect, sync and dashboard (built last), then the combined comparison view and top content across all three platforms
 5. M4: optional identity pills, including AI suggestions
 6. M5: OKR suggestions and the weekly summary
 7. M6: trial, paywall and billing
@@ -344,7 +344,7 @@ Definition of done for any task
     Daily scheduled sync per integration, plus a manual refresh limited to a few per day.
     M1
     Platform metrics
-    Whatever each API exposes. Anything missing shows as unavailable. Verify while building M1 and M2.
+    Whatever each API exposes. Anything missing shows as unavailable. Verify while building each platform (M1 to M3).
     M2
     Weekly summary
     In-app only. Email delivery comes later.
@@ -387,3 +387,5 @@ Definition of done for any task
     Final v1 PRD issued. Questions you had not answered now have stated defaults (section 17), each changeable.
     2026-11-10
     Content discovery API (YouTube, ranked, cached, pgvector) is part of the AI Content Strategist and comes after v1. v1 stays monitoring-first.
+    2026-11-11
+    Build order is YouTube first, then Instagram, then Facebook. YouTube Data API v3 and YouTube Analytics API are enabled in the Google Cloud project.
