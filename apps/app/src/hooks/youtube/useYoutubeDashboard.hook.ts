@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { parseAsInteger, parseAsStringLiteral, useQueryState } from "nuqs";
 import { getYoutubeDashboardData } from "@/data/youtube/youtubeAnalytics.data";
 import type {
@@ -22,6 +28,7 @@ const VALID_CONTENT_TYPES: ContentTypeFilter[] = [
   "SHORT",
   "LIVE",
 ];
+
 const VALID_GOALS_SUBTABS: GoalsSubTab[] = ["kpi", "okr"];
 
 export function useYoutubeDashboard(tab: DashboardTab) {

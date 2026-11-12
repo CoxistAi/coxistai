@@ -57,11 +57,6 @@ export function YoutubeDashboardView({ currentTab }: YoutubeDashboardViewProps) 
     dataset,
     selectedVideo,
     setSelectedVideoId,
-    pillInput,
-    setPillInput,
-    pillError,
-    handleAddPill,
-    handleRemovePill,
     handleUpdateOkrStatus,
   } = useYoutubeDashboard(currentTab);
 
@@ -212,48 +207,14 @@ export function YoutubeDashboardView({ currentTab }: YoutubeDashboardViewProps) 
               ))}
             </nav>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {dataset.identityPills.map((pill) => (
-                <span
-                  key={pill}
-                  className="inline-flex items-center gap-1 rounded-full border border-zinc-200/80 bg-white px-2.5 py-0.5 text-[11px] font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
-                >
-                  {pill}
-                  <button
-                    type="button"
-                    aria-label={`Remove ${pill}`}
-                    onClick={() => handleRemovePill(pill)}
-                    className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-              <div className="flex items-center gap-1">
-                <input
-                  type="text"
-                  value={pillInput}
-                  onChange={(e) => setPillInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") handleAddPill();
-                  }}
-                  placeholder="+ Add niche pill"
-                  className="w-32 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-[#3e63dd] focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddPill}
-                  className="rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                >
-                  Add
-                </button>
-              </div>
-              {pillError && (
-                <span className="text-[11px] text-rose-600 dark:text-rose-400">
-                  {pillError}
-                </span>
-              )}
-            </div>
+            <Link
+              href="/credentials"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200/80 bg-white px-2.5 py-1 text-xs font-medium text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#3e63dd]" />
+              <span>Identity Pills ({dataset.identityPills.length})</span>
+              <span className="text-zinc-400">→</span>
+            </Link>
           </div>
 
           <main>
