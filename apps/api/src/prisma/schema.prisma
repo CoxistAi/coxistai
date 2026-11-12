@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Platform {
+  YOUTUBE
+  INSTAGRAM
+  FACEBOOK
+}
+
+enum IntegrationStatus {
+  ACTIVE
+  NEEDS_REAUTH
+  REVOKED
+}
+
+enum PillSource {
+  PRESET
+  CUSTOM
+  AI_SUGGESTED
+}
+
+enum OkrStatus {
+  SUGGESTED
+  ACCEPTED
+  DISMISSED
+}
+
+enum PlanType {
+  TRIAL
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String
+  email     String   @unique
+  createdAt DateTime @default(now())
+}
+
+model Integration {
+  id           String            @id @default(cuid())
+  userId       String
+  platform     Platform
+  status       IntegrationStatus @default(ACTIVE)
+  lastSyncedAt DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  youtube   YouTubeIntegration?
+  instagram InstagramIntegration?
+  facebook  FacebookIntegration?
+
+  @@unique([userId, platform])
+}
+
+model YouTubeIntegration {
+  id              String      @id @default(cuid())
+  integrationId   String      @unique
+  integration     Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  channelUserId   String
+  accessTokenEnc  String
+  refreshTokenEnc String?
+  scopes          String[]
+  tokenExpiresAt  DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model InstagramIntegration {
+  id              String      @id @default(cuid())
+  integrationId   String      @unique
+  integration     Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  instagramUserId String
+  accessTokenEnc  String
+  scopes          String[]
+  tokenExpiresAt  DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+model FacebookIntegration {
+  id             String      @id @default(cuid())
+  integrationId  String      @unique
+  integration    Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
+  accessTokenEnc String
+  tokenType      String
+  expiresIn      Int
+  tokenExpiresAt DateTime?
+  scopes         String[]
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+}
+
+model IdentityPill {
+  id            String     @id @default(cuid())
+  integrationId String
+  label         String
+  source        PillSource
+  createdAt     DateTime   @default(now())
+
+  @@unique([integrationId, label])
+}
+
+model AnalyticsSnapshot {
+  id             String   @id @default(cuid())
+  integrationId  String
+  date           DateTime
+  metrics        Json
+  scope          String
+  dimension      String
+  dimensionValue String
+
+  @@unique([integrationId, date, scope, dimension, dimensionValue])
+}
+
+model ContentSnapshot {
+  id            String    @id @default(cuid())
+  integrationId String
+  externalId    String
+  title         String?
+  publishedAt   DateTime?
+  metrics       Json
+  syncedAt      DateTime
+
+  @@unique([integrationId, externalId])
+}
+
+model Okr {
+  id            String    @id @default(cuid())
+  userId        String
+  integrationId String
+  objective     String
+  keyResults    Json
+  status        OkrStatus @default(SUGGESTED)
+  periodStart   DateTime
+  periodEnd     DateTime
+  createdAt     DateTime  @default(now())
+}
+
+model WeeklySummary {
+  id        String   @id @default(cuid())
+  userId    String
+  weekStart DateTime
+  content   Json
+  createdAt DateTime @default(now())
+
+  @@unique([userId, weekStart])
+}
+
+model Subscription {
+  id                 String             @id @default(cuid())
+  userId             String
+  planType           PlanType           @default(TRIAL)
+  status             SubscriptionStatus @default(TRIALING)
+  trialEndsAt        DateTime?
+  currentPeriodEnd   DateTime?
+  providerCustomerId String?
+}

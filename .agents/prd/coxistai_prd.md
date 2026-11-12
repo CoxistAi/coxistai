@@ -45,7 +45,7 @@ Draft v1 · 9 November 2026 · Audience: founder, designers and coding agents
     • F4. One integration per platform per user.
     • F5. Instagram integration works with professional (Business or Creator) accounts as far as we know. Show a clear message for personal accounts. Verify against Meta's current docs at build time.
     5.2 Monitoring dashboard
-    • F6. Per-platform tab showing views and impressions, follower or subscriber growth over time, reach and engagement (likes, comments, shares), and top-performing content ranked by a chosen metric.
+    • F6. Per-platform tab showing views and impressions, follower or subscriber growth over time, reach and engagement (likes, comments, shares), and top-performing content ranked by a chosen metric. For YouTube, Appendix A lists every data point the tab can render, with its API source and availability.
     • F7. Combined comparison view across connected platforms for the same period, with selectable date ranges (assumed: 7, 28 and 90 days).
     • F8. Metric definitions differ between platforms. Labels must say what each number means on that platform.
     • F9. Data is synced by a scheduled job plus a rate-limited manual refresh, and cached in the database. The dashboard never calls platform APIs directly.
@@ -149,7 +149,10 @@ id String @id @default(cuid())
 integrationId String
 date DateTime
 metrics Json
-@@unique([integrationId, date])
+scope String
+dimension String
+dimensionValue String
+@@unique([integrationId, date, scope, dimension, dimensionValue])
 }
 
 model ContentSnapshot {
@@ -206,7 +209,7 @@ Suggested layout
 • packages/db: Prisma schema and client
 • packages/shared: types, validation schemas, plan config, pill blocklist
 • packages/ai: prompts and output schemas 9. Integration notes
-• YouTube: Google Cloud project with the YouTube Data API v3 and the YouTube Analytics API, both already enabled. Read-only scopes. Sensitive scopes need Google's OAuth verification, so start early.
+• YouTube: Google Cloud project with the YouTube Data API v3 and the YouTube Analytics API, both already enabled. Enable the YouTube Reporting API too, for thumbnail impressions and click-through rate. Read-only scopes. Sensitive scopes need Google's OAuth verification, so start early.
 • Instagram and Facebook: one Meta developer app covers both. Build order is YouTube first, then Instagram, then Facebook. Needs the right permissions, app review and business verification where required. Instagram expects professional accounts.
 • Exact scopes, permissions and quotas change. Agents must check the official docs before implementing and record the chosen scopes in the decision log. 10. Non-functional requirements
 • Security: tokens encrypted at rest, never logged, never sent to the browser. Read-only scopes.
@@ -249,7 +252,7 @@ Definition of done for any task
 • A short note explains what changed and what was not done 13. Build order
 
 1. M0: monorepo, auth, database, CI
-2. M1: YouTube connect, sync and dashboard, built first. The YouTube Data API v3 and YouTube Analytics API are already enabled in the Google Cloud project. Start Google OAuth verification now.
+2. M1: YouTube connect, sync and dashboard, built first. The YouTube Data API v3 and YouTube Analytics API are already enabled in the Google Cloud project. Also enable the YouTube Reporting API, the route to thumbnail impressions and click-through rate (Appendix A). Start Google OAuth verification now.
 3. M2: Instagram connect, sync and dashboard, built second. Start Meta app review now, covering the Instagram and Facebook permissions together.
 4. M3: Facebook connect, sync and dashboard (built last), then the combined comparison view and top content across all three platforms
 5. M4: optional identity pills, including AI suggestions
@@ -310,7 +313,7 @@ Definition of done for any task
     Public YouTube metrics are performance indicators, not actual CTR or retention data. Those need authorized YouTube Analytics access, which exists only for channels the user connects. The strategist must label its findings as public performance signals and never claim CTR or retention results from discovery data.
     Risks and decisions for this stage
     • search.list is, as far as we know, the most quota-expensive YouTube call, so caching and the quota budget are required, not optional.
-    • As far as we know, YouTube's API terms limit how long API data can be stored without refreshing. Check the current policy before settling the cache and storage design.
+    • As far as we know, YouTube's API terms limit how long API data can be stored without refreshing. Stored API resource metadata must be refreshed or deleted within 30 days (Appendix A), so build the cache and storage around that.
     • Decide before building: the embedding model, the ranking weights, the cache lifetime and the daily quota budget.
     • Discovery covers YouTube only. Instagram and Facebook have no comparable public search API.
 15. Success metrics
@@ -329,6 +332,7 @@ Definition of done for any task
     • Wrong or invented numbers from the AI. Mitigation: numbers computed in code, schema validation, traceable outputs.
     • Thin data for new accounts. Mitigation: 'need more data' state instead of invented goals.
     • Token security. Mitigation: encryption at rest, read-only scopes, revoke on disconnect.
+    • Studio parity. Some YouTube Studio views (unique viewers, returning viewers, real-time, the Trends tab) are not in the API. Appendix A lists what is missing, and the dashboard must not imply otherwise.
 17. Defaults and remaining decisions
     These were open when the PRD was drafted. Each now has a default so the build can start. Change any of them in this doc and the agents follow the new value. Only the AI provider and the payment provider need a real decision, before their milestone.
     Topic
@@ -389,3 +393,153 @@ Definition of done for any task
     Content discovery API (YouTube, ranked, cached, pgvector) is part of the AI Content Strategist and comes after v1. v1 stays monitoring-first.
     2026-11-11
     Build order is YouTube first, then Instagram, then Facebook. YouTube Data API v3 and YouTube Analytics API are enabled in the Google Cloud project.
+    2026-11-11
+    YouTube dashboard data catalogue added as Appendix A, modelled on YouTube Studio tabs, with API availability checked. YouTube Reporting API to be enabled for thumbnail impressions and click-through rate.
+    Appendix A: YouTube dashboard data catalogue
+    The YouTube dashboard mirrors the tabs of YouTube Studio Analytics: Overview, Content, Audience and Trends. This catalogue lists what each tab can render, where the data comes from, and what the APIs cannot provide. It was checked against Google's official API documentation in November 2026. Test every query in M1 before building its widget, because the APIs reject unsupported combinations.
+    Three data sources
+    • YouTube Analytics API (reports.query): targeted queries on the connected channel. Needs the read-only analytics scope.
+    • YouTube Reporting API (bulk reports): asynchronous daily reports. It is the documented route to thumbnail impressions and click-through rate. It is a separate API in Google Cloud and is not yet enabled in your project.
+    • YouTube Data API v3: public metadata and counts (titles, thumbnails, durations, publish dates, subscriber count).
+    Status labels: Available, Derived (computed by CoxistAi from stored data) and Not available (YouTube Studio only).
+    A.1 Rules that affect every widget
+    • Data delay. Analytics data lags by 48 to 72 hours, and reports end at the last fully processed day. Show a 'data through' date on every chart. Use the Data API for fresher video counts.
+    • View counting changed. From 27 August 2026, public views count from the first frame for long-form, Live and Shorts. engagedViews keeps the older counting method. Studio's average view duration and click-through rate are tied to engaged views. Label which one each widget shows.
+    • Content type filter. Every tab offers All, Videos, Shorts and Live, using the creatorContentType dimension.
+    • Thin data. Low-traffic channels and small breakdowns can come back empty or partial. Show 'not enough data', never zero.
+    • Unsupported combinations return an error (HTTP 400). Build queries from a tested report registry in packages/shared, not ad hoc.
+    • Traffic source limit. For traffic source reports, videos queried times days in range must stay under 50,000.
+    • Time zone. Analytics dates follow Pacific time. Say so in the UI.
+    • Stored metadata. YouTube's developer policies require stored Data API resource metadata to be refreshed or deleted within 30 days. Refresh titles, thumbnails and counts on a schedule.
+    • Revenue needs an extra scope and a YouTube Partner Program channel. Channels outside the program get a 403. Revenue is not in v1.
+    A.2 Overview tab
+    Data point
+    Source
+    Status
+    Views, watch time, net subscribers, with comparison to the previous period
+    Analytics: views, estimatedMinutesWatched, subscribersGained, subscribersLost
+    Available
+    Daily trend lines for the same metrics
+    Analytics, day dimension
+    Available
+    Total subscriber count
+    Data API channel statistics. The creator can hide it
+    Available, may be hidden
+    Top content with views and average view duration
+    Analytics, video dimension sorted by views, with averageViewDuration. Titles and thumbnails from the Data API
+    Available
+    Average views per video
+    Views divided by videos published
+    Derived
+    Likes, comments, shares, playlist adds
+    Analytics: likes, comments, shares, videosAddedToPlaylists
+    Available
+    Real-time views (last 48 hours or 60 minutes)
+    None
+    Not available
+    A.3 Content tab
+    Data point
+    Source
+    Status
+    Videos, Shorts and Live views of the tab
+    Analytics, creatorContentType
+    Available
+    Per-video views, watch time, average view duration, average view percentage, likes, comments, shares, subscribers gained
+    Analytics, video dimension
+    Available
+    Thumbnail impressions and impressions click-through rate
+    Reporting API reach reports (channel_reach_basic_a1, channel_reach_combined_a1): video_thumbnail_impressions, video_thumbnail_impressions_ctr. Added January 2026
+    Available (Reporting API)
+    Estimated thumbnail clicks
+    Impressions times click-through rate
+    Derived
+    Views and watch time that came from impressions
+    None found in the API docs
+    Not available
+    How viewers find your videos (traffic sources)
+    Analytics, insightTrafficSourceType: YouTube search, suggested videos (RELATED_VIDEO), browse features (SUBSCRIBER), external (EXT_URL), Shorts feed, notifications, playlists, end screens, channel pages, ads, direct
+    Available
+    Top search terms
+    Traffic source detail for YouTube search
+    Available
+    External websites and apps
+    Traffic source detail for external
+    Available
+    Which videos suggest yours
+    Traffic source detail for suggested videos
+    Available
+    Playback location (watch page, embed, channel page, browse, search, Shorts feed)
+    Analytics, insightPlaybackLocationType
+    Available
+    Audience retention curve per video
+    Analytics: audienceWatchRatio, relativeRetentionPerformance, startedWatching, stoppedWatching by elapsedVideoTimeRatio. One video per query
+    Available
+    Cards and playlists
+    Analytics card and playlist metrics
+    Available
+    End screens
+    Reporting API only
+    Available (Reporting API)
+    Live concurrent viewers
+    Analytics: averageConcurrentViewers, peakConcurrentViewers
+    Available
+    Posts (community) tab
+    None
+    Not available
+    Thumbnail impressions note. The Analytics API metric reference does not list impression metrics, and one third-party tool queries them through reports.query. Test both routes in M1. The Reporting API route is the documented one. Reporting jobs only backfill about 30 days from the day the job is created, as far as the documentation says, so create the reporting job at the moment a channel connects.
+    A.4 Audience tab
+    Data point
+    Source
+    Status
+    Subscribers gained and lost, over time and by video
+    Analytics
+    Available
+    Views and watch time from subscribers versus non-subscribers
+    Analytics, subscribedStatus
+    Available
+    Age group and gender of viewers
+    Analytics: viewerPercentage by ageGroup and gender. Age groups include estimated under-18 viewers since March 2026
+    Available
+    Geography: country, US state, city, US market area
+    Analytics, country, province, city, DMA reports
+    Available
+    Device type and operating system
+    Analytics, deviceType, operatingSystem
+    Available
+    Unique viewers and monthly audience
+    The uniques metric was removed in 2016, and the docs say unique viewers cannot be summed across days
+    Not available
+    Audience by watch behavior (new versus returning viewers)
+    None found in the API docs
+    Not available
+    Popular with different audiences, and when viewers are on YouTube
+    None
+    Not available
+    For the unavailable audience items, show the subscriber versus non-subscriber split and monthly views instead, and say clearly what is missing.
+    A.5 Trends tab
+    Studio's Trends tab is not an API feature. CoxistAi builds its own trends from the stored daily snapshots, all marked Derived:
+    • Period-over-period change and growth rate for views, watch time and subscribers
+    • Moving averages and best and worst days
+    • Day-of-week and publish-time patterns
+    • Launch performance: views in the first 7 and 28 days per video, against the channel median
+    • Rising and falling videos
+    • Content type mix: long-form versus Shorts
+    These feed the OKR suggestions and the weekly summary.
+    A.6 Extra data worth showing
+    • Engagement rate: (likes + comments + shares) divided by views. Derived.
+    • Subscriber conversion: subscribers gained per 1,000 views. Derived.
+    • Median versus mean views per video, so one viral video does not distort the picture. Derived.
+    • Upload cadence and consistency, from publish dates in the Data API. Derived.
+    • Retention drop-off points, from the audience retention curve. These also become the evidence for the hook analysis in the content fixer (section 14).
+    • Views versus engaged views for Shorts, to show the effect of the counting change.
+    • Revenue and RPM later, for Partner Program channels only.
+    A.7 Storage and backend mapping
+    • Daily channel and video metrics, and each breakdown (traffic source, country, age and gender, device, content type), are stored in analytics_snapshots. Add scope (channel or a video ID), dimension and dimensionValue columns, and include them in the unique key. This is applied in the section 7 schema.
+    • Video titles, thumbnails, durations and publish dates go in content_snapshots and are refreshed within 30 days.
+    • Reporting API files are downloaded and parsed by the worker each day, then written into analytics_snapshots.
+    • Retention curves are fetched on demand per video and cached.
+    • The dashboard reads only from these tables, as required by F9.
+    A.8 Actions for you now
+19. Enable the YouTube Reporting API in the same Google Cloud project, next to the Data API v3 and the Analytics API.
+20. Plan the OAuth scopes: read-only YouTube access plus read-only analytics. Leave the monetary scope for later.
+21. In M1, test each query in this catalogue against a real channel and record the working combinations in the report registry.
