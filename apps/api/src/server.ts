@@ -1,5 +1,6 @@
 import Express from "express";
 import cors from "cors";
+import userRoutes from "./routes/user/user.route.js";
 import youtubeRoutes from "./routes/youtube/youtube.route.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
 import { envConfig } from "./config/env.config.js";
@@ -24,6 +25,7 @@ app.get("/health", (_req, res) => {
 });
 
 // ROUTES
+app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/auth", youtubeRoutes);
 
 // GLOBAL ERROR HANDLER
