@@ -7,6 +7,7 @@ app.use(Express.json());
 app.use(Express.urlencoded({ extended: true }));
 
 //ROUTRES
+app.use("api/v1", )
 
 //server connection
 
