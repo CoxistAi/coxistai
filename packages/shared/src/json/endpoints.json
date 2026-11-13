@@ -5,9 +5,11 @@
     "getByEmail": "/api/v1/users/email/:email"
   },
   "auth": {
-    "googleUrl": "/api/v1/auth/youtube/url",
-    "googleCallback": "/api/v1/auth/youtube/callback",
-    "googleStatus": "/api/v1/auth/youtube/status"
+    "googleUrl": "/api/v1/auth/google/url",
+    "googleCallback": "/api/v1/auth/google/callback",
+    "youtubeUrl": "/api/v1/auth/youtube/url",
+    "youtubeCallback": "/api/v1/auth/youtube/callback",
+    "youtubeStatus": "/api/v1/auth/youtube/status"
   },
   "integrations": {
     "list": "/api/v1/integrations",

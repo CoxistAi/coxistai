@@ -116,7 +116,7 @@ export function useCredentials() {
           const redirectUri = `${window.location.origin}/api/v1/credentials/callback`;
 
           const response = await fetch(
-            `${apiBaseUrl}/api/v1/auth/youtube/url?redirectUri=${encodeURIComponent(redirectUri)}`,
+            `${apiBaseUrl}/api/v1/auth/google/url?service=youtube&redirectUri=${encodeURIComponent(redirectUri)}`,
           );
           const result = await response.json();
 

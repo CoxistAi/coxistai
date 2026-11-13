@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     const redirectUri = `${baseUrl}/api/v1/credentials/callback`;
 
     // Dispatch token exchange & persistence to backend API
-    const response = await fetch(`${apiBaseUrl}/api/v1/auth/youtube/callback`, {
+    const response = await fetch(`${apiBaseUrl}/api/v1/auth/google/callback`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -28,6 +28,7 @@ export async function GET(request: NextRequest) {
       body: JSON.stringify({
         code,
         state,
+        service: "youtube",
         redirectUri,
       }),
     });

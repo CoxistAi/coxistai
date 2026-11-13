@@ -17,28 +17,65 @@ const YOUTUBE_SCOPES = [
 
 export class YouTubeService {
   /**
-   * Generate the Google OAuth authorization URL for YouTube.
+   * Resolve scope set based on requested service/state.
    */
-  getGoogleAuthUrl(redirectUri?: string, state?: string): GoogleAuthUrlResponse {
-    const finalRedirectUri = redirectUri || envConfig.GCP_REDIRECT_URI;
-    const finalState = state || "youtube_connect";
+  resolveScopes(service?: string): string[] {
+    const s = service?.trim().toLowerCase();
+    if (s === "youtube") {
+      return YOUTUBE_SCOPES;
+    }
+    // Base Google identity scopes if generic
+    return [
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/userinfo.profile",
+    ];
+  }
 
-    const params = new URLSearchParams({
+  /**
+   * Generate the Google OAuth authorization URL with service-aware scopes and state.
+   * Accepts service=youtube or state=youtube to guarantee YouTube consent screen.
+   */
+  getGoogleAuthUrl(params: {
+    redirectUri?: string | undefined;
+    state?: string | undefined;
+    service?: string | undefined;
+    userId?: string | undefined;
+  }): GoogleAuthUrlResponse {
+    const { redirectUri, state, service, userId } = params;
+    const finalRedirectUri = redirectUri || envConfig.GCP_REDIRECT_URI;
+
+    // Detect service target from explicit service parameter or state
+    const normalizedService =
+      (service || (state?.toLowerCase().includes("youtube") ? "youtube" : "youtube")).toLowerCase();
+
+    const scopes = this.resolveScopes(normalizedService);
+
+    // Encode state so Google echoes service and optional userId back in callback
+    const statePayload = JSON.stringify({
+      service: normalizedService,
+      userId: userId || null,
+      customState: state || "youtube_connect",
+    });
+    const finalState = Buffer.from(statePayload).toString("base64url");
+
+    const queryParams = new URLSearchParams({
       client_id: envConfig.GCP_CLIENT_ID,
       redirect_uri: finalRedirectUri,
       response_type: "code",
-      scope: YOUTUBE_SCOPES.join(" "),
+      scope: scopes.join(" "),
       access_type: "offline",
       prompt: "consent",
       state: finalState,
       include_granted_scopes: "true",
     });
 
-    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${queryParams.toString()}`;
 
     return {
       authUrl,
       state: finalState,
+      service: normalizedService,
+      scopes,
     };
   }
 
@@ -47,11 +84,31 @@ export class YouTubeService {
    */
   async exchangeCodeAndSaveIntegration(params: {
     code: string;
-    redirectUri?: string;
-    userId?: string;
+    redirectUri?: string | undefined;
+    userId?: string | undefined;
+    service?: string | undefined;
+    state?: string | undefined;
   }): Promise<YouTubeIntegrationResponse> {
     const { code, redirectUri } = params;
     const finalRedirectUri = redirectUri || envConfig.GCP_REDIRECT_URI;
+
+    // Decode state if available to extract service and userId
+    let resolvedService = params.service || "youtube";
+    let resolvedUserId = params.userId;
+
+    if (params.state) {
+      try {
+        const decoded = JSON.parse(
+          Buffer.from(params.state, "base64url").toString("utf8"),
+        );
+        if (decoded.service) resolvedService = decoded.service;
+        if (decoded.userId && !resolvedUserId) resolvedUserId = decoded.userId;
+      } catch {
+        if (params.state.toLowerCase().includes("youtube")) {
+          resolvedService = "youtube";
+        }
+      }
+    }
 
     // 1. Exchange authorization code with Google Token endpoint
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
@@ -91,9 +148,9 @@ export class YouTubeService {
     // 2. Fetch the connected YouTube Channel info
     const channelProfile = await this.fetchYouTubeChannelProfile(tokenData.access_token);
 
-    // 3. Resolve user (use provided userId or default development user)
-    const user = params.userId
-      ? { id: params.userId }
+    // 3. Resolve user (use provided/decoded userId or default development user)
+    const user = resolvedUserId
+      ? { id: resolvedUserId }
       : await youtubeRepository.getOrCreateDefaultUser();
 
     // 4. Encrypt sensitive tokens
@@ -179,7 +236,7 @@ export class YouTubeService {
   /**
    * Get active YouTube integration status for a user.
    */
-  async getStatus(userId?: string) {
+  async getStatus(userId?: string | undefined) {
     const user = userId
       ? { id: userId }
       : await youtubeRepository.getOrCreateDefaultUser();

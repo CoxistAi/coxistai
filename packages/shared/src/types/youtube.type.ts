@@ -16,12 +16,16 @@ export interface YouTubeChannelProfile {
 export interface GoogleAuthUrlResponse {
   authUrl: string;
   state: string;
+  service: string;
+  scopes: string[];
 }
 
 export interface GoogleCallbackPayload {
   code: string;
   state?: string | null | undefined;
+  service?: string | null | undefined;
   redirectUri?: string | null | undefined;
+  userId?: string | null | undefined;
 }
 
 export interface YouTubeIntegrationResponse {
