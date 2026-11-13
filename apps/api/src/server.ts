@@ -1,18 +1,38 @@
 import Express from "express";
+import cors from "cors";
+import youtubeRoutes from "./routes/youtube/youtube.route.js";
+import { errorHandler } from "./middlewares/error.middleware.js";
+import { envConfig } from "./config/env.config.js";
 
 const app = Express();
 
-//MIDDLEWARES
+// CORS configuration to allow Next.js frontend requests
+app.use(
+  cors({
+    origin: [envConfig.CORS_ORIGIN, "http://localhost:3000"],
+    credentials: true,
+  }),
+);
+
+// MIDDLEWARES
 app.use(Express.json());
 app.use(Express.urlencoded({ extended: true }));
 
-//ROUTRES
-app.use("api/v1", )
+// HEALTHCHECK
+app.get("/health", (_req, res) => {
+  res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
+});
 
-//server connection
+// ROUTES
+app.use("/api/v1/auth", youtubeRoutes);
 
-const PORT = Number(process.env.PORT) || 4000;
+// GLOBAL ERROR HANDLER
+app.use(errorHandler);
+
+const PORT = envConfig.PORT || 4000;
 
 app.listen(PORT, () => {
-  console.log(`server is running on port ${PORT}`);
+  console.log(`Server is running on port ${PORT}`);
 });
+
+export default app;

@@ -34,7 +34,10 @@
     "moduleDetection": "force",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": {
+      "@repo/shared/*": ["../../packages/shared/src/*"]
+    }
   },
   "include": ["src", "prisma.config.ts"]
 }

@@ -1,0 +1,11 @@
+{
+  "auth": {
+    "googleUrl": "/api/v1/auth/youtube/url",
+    "googleCallback": "/api/v1/auth/youtube/callback",
+    "googleStatus": "/api/v1/auth/youtube/status"
+  },
+  "integrations": {
+    "list": "/api/v1/integrations",
+    "disconnect": "/api/v1/integrations/:platform"
+  }
+}

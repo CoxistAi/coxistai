@@ -1,0 +1,15 @@
+/**
+ * Standard Reusable API Response Helper Class
+ * Shared across the Monorepo, camelCase format
+ */
+export class ApiResponse<T = any> {
+  public success: boolean;
+
+  constructor(
+    public statusCode: number,
+    public data: T,
+    public message: string = "Success",
+  ) {
+    this.success = statusCode < 400;
+  }
+}
