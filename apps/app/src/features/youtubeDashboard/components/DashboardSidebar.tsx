@@ -2,32 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { CredentialStatus } from "@/types/youtube/youtubeDashboard.type";
 
 interface SidebarConfig {
   isOpen: boolean;
-  channelName: string;
-  channelHandle: string;
-  lastSyncedAt: string;
-  credentialStatus: CredentialStatus;
-  isUpdatingCredential: boolean;
 }
 
 interface DashboardSidebarProps {
   config: SidebarConfig;
   onClose: () => void;
-  onToggleCredential: () => void;
 }
-
-const READ_ONLY_SCOPES = ["youtube.readonly", "yt-analytics.readonly"];
 
 export function DashboardSidebar({
   config,
   onClose,
-  onToggleCredential,
 }: DashboardSidebarProps) {
   const pathname = usePathname();
-  const isHealthy = config.credentialStatus === "ACTIVE";
 
   const isYouTubeActive = pathname.startsWith("/youtube");
   const isCredentialsActive = pathname.startsWith("/credentials");
@@ -152,80 +141,6 @@ export function DashboardSidebar({
                 <span className="font-mono text-[10px] text-zinc-400">3</span>
               </Link>
             </div>
-          </div>
-        </div>
-
-        <div className="border-t border-zinc-200/80 p-4 dark:border-zinc-800/80">
-          <div className="rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-3 dark:border-zinc-800 dark:bg-zinc-950/60">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                OAuth Credential
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
-                  isHealthy
-                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                    : "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
-                }`}
-              >
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    isHealthy ? "bg-emerald-500" : "bg-rose-500"
-                  }`}
-                />
-                {isHealthy ? "ACTIVE" : "NEEDS_REAUTH"}
-              </span>
-            </div>
-
-            <div className="mt-2">
-              <div className="truncate text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                {config.channelName}
-              </div>
-              <div className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                {config.channelHandle}
-              </div>
-            </div>
-
-            <div className="mt-2 flex flex-wrap gap-1">
-              {READ_ONLY_SCOPES.map((scope) => (
-                <span
-                  key={scope}
-                  className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 ring-1 ring-zinc-200/80 dark:bg-zinc-900 dark:text-zinc-400 dark:ring-zinc-800"
-                >
-                  {scope}
-                </span>
-              ))}
-            </div>
-
-            <p className="mt-2 text-[10px] text-zinc-400">
-              Read-only · Encrypted at rest ·{" "}
-              <Link
-                href="/credentials"
-                className="underline hover:text-zinc-600 dark:hover:text-zinc-200"
-              >
-                Manage all
-              </Link>
-            </p>
-
-            <button
-              type="button"
-              disabled={config.isUpdatingCredential}
-              onClick={onToggleCredential}
-              className={`mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                isHealthy
-                  ? "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                  : "bg-[#3e63dd] text-white hover:bg-[#3556c7]"
-              }`}
-            >
-              {config.isUpdatingCredential && (
-                <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              )}
-              {config.isUpdatingCredential
-                ? "Updating..."
-                : isHealthy
-                  ? "Simulate Re-auth"
-                  : "Reconnect YouTube"}
-            </button>
           </div>
         </div>
       </aside>

@@ -80,14 +80,8 @@ export function YoutubeDashboardView({ currentTab }: YoutubeDashboardViewProps) 
       <DashboardSidebar
         config={{
           isOpen: sidebarOpen,
-          channelName: dataset.channelName,
-          channelHandle: dataset.channelHandle,
-          lastSyncedAt: dataset.lastSyncedAt,
-          credentialStatus,
-          isUpdatingCredential,
         }}
         onClose={() => setSidebarOpen(false)}
-        onToggleCredential={handleToggleCredential}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

@@ -18,23 +18,13 @@ export function CredentialsView() {
     handleToggleConnection,
   } = useCredentials();
 
-  const youtubePlatform = platforms.find((p) => p.id === "youtube");
-  const credentialStatus =
-    youtubePlatform?.status === "CONNECTED" ? "ACTIVE" : "NEEDS_REAUTH";
-
   return (
     <div className="flex min-h-screen w-full bg-zinc-50/70 dark:bg-zinc-950">
       <DashboardSidebar
         config={{
           isOpen: sidebarOpen,
-          channelName: youtubePlatform?.accountName || "Saffron & Hearth",
-          channelHandle: youtubePlatform?.accountHandle || "@saffronandhearth",
-          lastSyncedAt: youtubePlatform?.lastSyncedAt || "Today, 6:15 PM PT",
-          credentialStatus,
-          isUpdatingCredential: isUpdating.youtube,
         }}
         onClose={() => setSidebarOpen(false)}
-        onToggleCredential={() => handleToggleConnection("youtube")}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
