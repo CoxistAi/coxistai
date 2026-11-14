@@ -1,6 +1,9 @@
 import { userRepository } from "@/repositories/user/user.repository";
 import { ApiError } from "@repo/shared/utils/apiError.util";
-import type { UserProfile, CreateUserPayload } from "@repo/shared/types/user.type";
+import type {
+  UserProfile,
+  CreateUserPayload,
+} from "@repo/shared/types/user.type";
 
 export class UserService {
   /**
@@ -15,7 +18,8 @@ export class UserService {
 
     const trimmedEmail = email.trim().toLowerCase();
     // Default username from email prefix if not supplied (e.g. john@gmail.com -> john)
-    const username = payload.username?.trim() || trimmedEmail.split("@")[0] || "creator";
+    const username =
+      payload.username?.trim() || trimmedEmail.split("@")[0] || "creator";
 
     const user = await userRepository.upsertUser({
       email: trimmedEmail,
