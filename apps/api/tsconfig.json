@@ -34,6 +34,8 @@
     "moduleDetection": "force",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
     "resolveJsonModule": true,
     "paths": {
       "@repo/shared/*": ["../../packages/shared/src/*"]

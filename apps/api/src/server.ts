@@ -1,16 +1,16 @@
 import Express from "express";
 import cors from "cors";
-import userRoutes from "./routes/user/user.route.js";
-import youtubeRoutes from "./routes/youtube/youtube.route.js";
-import { errorHandler } from "./middlewares/error.middleware.js";
-import { envConfig } from "./config/env.config.js";
+import userRoutes from "./routes/user/user.route.ts";
+import youtubeRoutes from "./routes/youtube/youtube.route.ts";
+import { errorHandler } from "./middlewares/error.middleware.ts";
+import { envConfig } from "./config/env.config.ts";
 
 const app = Express();
 
 // CORS configuration to allow Next.js frontend requests
 app.use(
   cors({
-    origin: [envConfig.CORS_ORIGIN, "http://localhost:3000"],
+    origin: [envConfig.CORS_ORIGIN, "http://localhost:3001"],
     credentials: true,
   }),
 );

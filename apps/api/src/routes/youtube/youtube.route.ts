@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { youtubeController } from "../../controllers/youtube/youtube.controller.js";
-import { asyncHandler } from "../../middlewares/error.middleware.js";
+import { youtubeController } from "../../controllers/youtube/youtube.controller.ts";
+import { asyncHandler } from "../../middlewares/error.middleware.ts";
 
 const router = Router();
 

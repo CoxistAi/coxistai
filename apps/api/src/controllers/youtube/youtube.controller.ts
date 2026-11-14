@@ -1,5 +1,5 @@
 import type { Request, Response } from "express";
-import { youtubeService } from "../../services/youtube/youtube.service.js";
+import { youtubeService } from "../../services/youtube/youtube.service.ts";
 import { ApiResponse } from "@repo/shared/utils/apiResponse.util.js";
 import { ApiError } from "@repo/shared/utils/apiError.util.js";
 

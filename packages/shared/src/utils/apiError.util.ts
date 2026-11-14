@@ -21,8 +21,8 @@ export class ApiError extends Error {
 
     if (stack) {
       this.stack = stack;
-    } else {
-      Error.captureStackTrace(this, this.constructor);
+    } else if (typeof (Error as any).captureStackTrace === "function") {
+      (Error as any).captureStackTrace(this, this.constructor);
     }
   }
 }

@@ -1,4 +1,4 @@
-import { userRepository } from "../../repositories/user/user.repository.js";
+import { userRepository } from "../../repositories/user/user.repository.ts";
 import { ApiError } from "@repo/shared/utils/apiError.util.js";
 import type { UserProfile, CreateUserPayload } from "@repo/shared/types/user.type.js";
 

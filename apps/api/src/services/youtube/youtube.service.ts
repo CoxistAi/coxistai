@@ -1,6 +1,6 @@
-import { envConfig } from "../../config/env.config.js";
-import { encryptToken } from "../../utils/encryption.util.js";
-import { youtubeRepository } from "../../repositories/youtube/youtube.repository.js";
+import { envConfig } from "../../config/env.config.ts";
+import { encryptToken } from "../../utils/encryption.util.ts";
+import { youtubeRepository } from "../../repositories/youtube/youtube.repository.ts";
 import { ApiError } from "@repo/shared/utils/apiError.util.js";
 import type {
   GoogleAuthUrlResponse,
