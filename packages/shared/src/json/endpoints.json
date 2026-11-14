@@ -1,0 +1,18 @@
+{
+  "users": {
+    "create": "/api/v1/users",
+    "getById": "/api/v1/users/:id",
+    "getByEmail": "/api/v1/users/email/:email"
+  },
+  "auth": {
+    "googleUrl": "/api/v1/auth/google/url",
+    "googleCallback": "/api/v1/auth/google/callback",
+    "youtubeUrl": "/api/v1/auth/youtube/url",
+    "youtubeCallback": "/api/v1/auth/youtube/callback",
+    "youtubeStatus": "/api/v1/auth/youtube/status"
+  },
+  "integrations": {
+    "list": "/api/v1/integrations",
+    "disconnect": "/api/v1/integrations/:platform"
+  }
+}

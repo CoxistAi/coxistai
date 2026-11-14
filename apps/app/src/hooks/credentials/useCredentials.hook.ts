@@ -106,6 +106,32 @@ export function useCredentials() {
   const handleToggleConnection = useCallback(
     async (id: PlatformKey) => {
       if (isUpdating[id]) return;
+
+      // If YouTube is requested, initiate real Google OAuth flow
+      if (id === "youtube") {
+        setIsUpdating((prev) => ({ ...prev, [id]: true }));
+        try {
+          const apiBaseUrl =
+            process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
+          const redirectUri = `${window.location.origin}/api/v1/credentials/callback`;
+
+          const response = await fetch(
+            `${apiBaseUrl}/api/v1/auth/google/url?service=youtube&redirectUri=${encodeURIComponent(redirectUri)}`,
+          );
+          const result = await response.json();
+
+          if (result.success && result.data?.authUrl) {
+            window.location.href = result.data.authUrl;
+            return;
+          }
+        } catch (err) {
+          console.error("Failed to get Google OAuth URL", err);
+        } finally {
+          setIsUpdating((prev) => ({ ...prev, [id]: false }));
+        }
+        return;
+      }
+
       setIsUpdating((prev) => ({ ...prev, [id]: true }));
       try {
         await new Promise((r) => setTimeout(r, 1200));
