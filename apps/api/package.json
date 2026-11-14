@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.build.json",
     "check-types": "tsc --noEmit",
     "push": "npx prisma db push",
-    "dev": "node --watch --import ./register.mjs src/server.ts",
+    "dev": "tsx watch src/server.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "type": "module",
@@ -18,12 +18,13 @@
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "prisma": "^7.10.1",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@repo/shared": "*",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@repo/shared": "*",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/helmet": "^0.0.48",
