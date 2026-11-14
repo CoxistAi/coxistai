@@ -6,7 +6,6 @@ import { errorHandler } from "@/middlewares/error.middleware";
 import { envConfig } from "@/config/env.config";
 
 const app = Express();
-
 // CORS configuration to allow Next.js frontend requests
 app.use(
   cors({
