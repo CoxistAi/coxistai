@@ -1,9 +1,9 @@
 import Express from "express";
 import cors from "cors";
-import userRoutes from "./routes/user/user.route.ts";
-import youtubeRoutes from "./routes/youtube/youtube.route.ts";
-import { errorHandler } from "./middlewares/error.middleware.ts";
-import { envConfig } from "./config/env.config.ts";
+import userRoutes from "@/routes/user/user.route";
+import youtubeRoutes from "@/routes/youtube/youtube.route";
+import { errorHandler } from "@/middlewares/error.middleware";
+import { envConfig } from "@/config/env.config";
 
 const app = Express();
 

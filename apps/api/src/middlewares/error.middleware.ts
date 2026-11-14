@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { ApiError } from "@repo/shared/utils/apiError.util.js";
+import { ApiError } from "@repo/shared/utils/apiError.util";
 
 /**
  * Higher-order controller wrapper to avoid boilerplate try-catch blocks.

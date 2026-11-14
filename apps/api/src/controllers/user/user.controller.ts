@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
-import { userService } from "../../services/user/user.service.ts";
-import { ApiResponse } from "@repo/shared/utils/apiResponse.util.js";
+import { userService } from "@/services/user/user.service";
+import { ApiResponse } from "@repo/shared/utils/apiResponse.util";
 
 export class UserController {
   /**

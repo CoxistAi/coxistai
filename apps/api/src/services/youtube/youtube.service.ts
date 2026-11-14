@@ -6,7 +6,7 @@ import type {
   GoogleAuthUrlResponse,
   YouTubeChannelProfile,
   YouTubeIntegrationResponse,
-} from "@repo/shared/types/youtube.type.js";
+} from "@repo/shared/types/youtube.type";
 
 const YOUTUBE_SCOPES = [
   "https://www.googleapis.com/auth/youtube.readonly",

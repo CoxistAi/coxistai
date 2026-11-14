@@ -15,7 +15,8 @@ export class UserService {
 
     const trimmedEmail = email.trim().toLowerCase();
     // Default username from email prefix if not supplied (e.g. john@gmail.com -> john)
-    const username = payload.username?.trim() || trimmedEmail.split("@")[0] || "creator";
+    const username =
+      payload.username?.trim() || trimmedEmail.split("@")[0] || "creator";
 
     const user = await userRepository.upsertUser({
       email: trimmedEmail,

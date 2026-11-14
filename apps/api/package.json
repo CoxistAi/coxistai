@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.build.json",
     "check-types": "tsc --noEmit",
     "push": "npx prisma db push",
-    "dev": "node --watch src/server.ts",
+    "dev": "node --watch --import ./register.mjs src/server.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "type": "module",

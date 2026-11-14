@@ -38,6 +38,7 @@
     "rewriteRelativeImportExtensions": true,
     "resolveJsonModule": true,
     "paths": {
+      "@/*": ["./src/*"],
       "@repo/shared/*": ["../../packages/shared/src/*"]
     }
   },

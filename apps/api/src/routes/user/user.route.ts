@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { userController } from "../../controllers/user/user.controller.ts";
-import { asyncHandler } from "../../middlewares/error.middleware.ts";
+import { userController } from "@/controllers/user/user.controller";
+import { asyncHandler } from "@/middlewares/error.middleware";
 
 const router = Router();
 
