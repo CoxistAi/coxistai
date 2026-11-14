@@ -1,12 +1,12 @@
-import { envConfig } from "../../config/env.config.js";
-import { encryptToken } from "../../utils/encryption.util.js";
-import { youtubeRepository } from "../../repositories/youtube/youtube.repository.js";
-import { ApiError } from "@repo/shared/utils/apiError.util.js";
+import { envConfig } from "@/config/env.config";
+import { encryptToken } from "@/utils/encryption.util";
+import { youtubeRepository } from "@/repositories/youtube/youtube.repository";
+import { ApiError } from "@repo/shared/utils/apiError.util";
 import type {
   GoogleAuthUrlResponse,
   YouTubeChannelProfile,
   YouTubeIntegrationResponse,
-} from "@repo/shared/types/youtube.type.js";
+} from "@repo/shared/types/youtube.type";
 
 const YOUTUBE_SCOPES = [
   "https://www.googleapis.com/auth/youtube.readonly",

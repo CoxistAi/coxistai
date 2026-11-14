@@ -3,13 +3,19 @@
  * Shared across the Monorepo, camelCase format
  */
 export class ApiResponse<T = any> {
+  public statusCode: number;
+  public data: T;
+  public message: string;
   public success: boolean;
 
   constructor(
-    public statusCode: number,
-    public data: T,
-    public message: string = "Success",
+    statusCode: number,
+    data: T,
+    message: string = "Success",
   ) {
+    this.statusCode = statusCode;
+    this.data = data;
+    this.message = message;
     this.success = statusCode < 400;
   }
 }

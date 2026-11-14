@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
-import { youtubeService } from "../../services/youtube/youtube.service.js";
-import { ApiResponse } from "@repo/shared/utils/apiResponse.util.js";
-import { ApiError } from "@repo/shared/utils/apiError.util.js";
+import { youtubeService } from "@/services/youtube/youtube.service";
+import { ApiResponse } from "@repo/shared/utils/apiResponse.util";
+import { ApiError } from "@repo/shared/utils/apiError.util";
 
 export class YouTubeController {
   /**
