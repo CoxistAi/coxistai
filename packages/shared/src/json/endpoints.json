@@ -9,7 +9,12 @@
     "googleCallback": "/api/v1/auth/google/callback",
     "youtubeUrl": "/api/v1/auth/youtube/url",
     "youtubeCallback": "/api/v1/auth/youtube/callback",
-    "youtubeStatus": "/api/v1/auth/youtube/status"
+    "youtubeStatus": "/api/v1/auth/youtube/status",
+    "metaUrl": "/api/v1/auth/meta/url",
+    "metaCallback": "/api/v1/auth/meta/callback",
+    "metaStatus": "/api/v1/auth/meta/status",
+    "instagramUrl": "/api/v1/auth/instagram/url",
+    "facebookUrl": "/api/v1/auth/facebook/url"
   },
   "integrations": {
     "list": "/api/v1/integrations",

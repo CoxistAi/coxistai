@@ -107,17 +107,20 @@ export function useCredentials() {
     async (id: PlatformKey) => {
       if (isUpdating[id]) return;
 
-      // If YouTube is requested, initiate real Google OAuth flow
-      if (id === "youtube") {
+      // If YouTube, Instagram, or Facebook is requested, initiate real OAuth flow
+      if (id === "youtube" || id === "instagram" || id === "facebook") {
         setIsUpdating((prev) => ({ ...prev, [id]: true }));
         try {
           const apiBaseUrl =
             process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000";
           const redirectUri = `${window.location.origin}/api/v1/credentials/callback`;
 
-          const response = await fetch(
-            `${apiBaseUrl}/api/v1/auth/google/url?service=youtube&redirectUri=${encodeURIComponent(redirectUri)}`,
-          );
+          const authEndpoint =
+            id === "youtube"
+              ? `${apiBaseUrl}/api/v1/auth/google/url?service=youtube&redirectUri=${encodeURIComponent(redirectUri)}`
+              : `${apiBaseUrl}/api/v1/auth/meta/url?service=${id}&redirectUri=${encodeURIComponent(redirectUri)}`;
+
+          const response = await fetch(authEndpoint);
           const result = await response.json();
 
           if (result.success && result.data?.authUrl) {
@@ -125,7 +128,7 @@ export function useCredentials() {
             return;
           }
         } catch (err) {
-          console.error("Failed to get Google OAuth URL", err);
+          console.error(`Failed to get OAuth URL for ${id}`, err);
         } finally {
           setIsUpdating((prev) => ({ ...prev, [id]: false }));
         }
