@@ -38,7 +38,7 @@ export class MetaController {
    * Exchanges code for tokens, upgrades to 60-day token, and saves integration.
    */
   handleCallback = async (req: Request, res: Response) => {
-    const { code, redirectUri, userId, service, state } = req.body;
+    const { code, redirectUri, userId, service, state } = req.body ?? {};
 
     if (!code || typeof code !== "string") {
       throw new ApiError(400, "Authorization code is required");
@@ -46,10 +46,10 @@ export class MetaController {
 
     const data = await metaService.exchangeCodeAndSaveIntegration({
       code,
-      redirectUri,
-      userId,
-      service,
-      state,
+      redirectUri: typeof redirectUri === "string" ? redirectUri : undefined,
+      userId: typeof userId === "string" ? userId : undefined,
+      service: typeof service === "string" ? service : undefined,
+      state: typeof state === "string" ? state : undefined,
     });
 
     return res

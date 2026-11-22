@@ -121,12 +121,15 @@ export function useCredentials() {
               : `${apiBaseUrl}/api/v1/auth/meta/url?service=${id}&redirectUri=${encodeURIComponent(redirectUri)}`;
 
           const response = await fetch(authEndpoint);
-          const result = await response.json();
+          const result = (await response.json().catch(() => ({}))) as Record<string, any>;
 
-          if (result.success && result.data?.authUrl) {
-            window.location.href = result.data.authUrl;
+          if (response.ok && result.success && result.data?.authUrl) {
+            if (typeof window !== "undefined") {
+              window.location.href = result.data.authUrl;
+            }
             return;
           }
+          console.error(`Failed to get OAuth URL for ${id}:`, result.message || response.statusText);
         } catch (err) {
           console.error(`Failed to get OAuth URL for ${id}`, err);
         } finally {

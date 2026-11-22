@@ -27,9 +27,24 @@ export function encryptToken(plainText: string): string {
  * Decrypt tokens at runtime for authorized background jobs.
  */
 export function decryptToken(cipherText: string): string {
-  const [ivHex, tagHex, dataHex] = cipherText.split(":");
-  if (!ivHex || !tagHex || !dataHex) {
-    throw new Error("Invalid cipher text format");
+  if (!cipherText || typeof cipherText !== "string") {
+    throw new Error("Cipher text must be a non-empty string");
+  }
+
+  const parts = cipherText.split(":");
+  if (parts.length !== 3) {
+    throw new Error("Invalid cipher text format: expected iv:tag:data");
+  }
+
+  const [ivHex, tagHex, dataHex] = parts;
+  if (
+    !ivHex ||
+    !tagHex ||
+    !dataHex ||
+    ivHex.length !== IV_LENGTH * 2 ||
+    tagHex.length !== TAG_LENGTH * 2
+  ) {
+    throw new Error("Corrupt cipher payload: invalid IV or auth tag length");
   }
 
   const iv = Buffer.from(ivHex, "hex");
@@ -37,13 +52,19 @@ export function decryptToken(cipherText: string): string {
   const encrypted = Buffer.from(dataHex, "hex");
   const key = Buffer.from(envConfig.ENCRYPTION_KEY, "hex");
 
-  const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-  decipher.setAuthTag(tag);
+  try {
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    decipher.setAuthTag(tag);
 
-  const decrypted = Buffer.concat([
-    decipher.update(encrypted),
-    decipher.final(),
-  ]);
+    const decrypted = Buffer.concat([
+      decipher.update(encrypted),
+      decipher.final(),
+    ]);
 
-  return decrypted.toString("utf8");
+    return decrypted.toString("utf8");
+  } catch (err) {
+    throw new Error(
+      `Token decryption failed: ${err instanceof Error ? err.message : "cipher integrity error"}`,
+    );
+  }
 }

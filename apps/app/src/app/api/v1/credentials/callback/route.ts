@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
       }),
     });
 
-    const data = await response.json();
+    const data = (await response.json().catch(() => ({}))) as Record<string, any>;
 
     if (!response.ok) {
       const msg = data.message || `Failed to connect ${targetService}`;

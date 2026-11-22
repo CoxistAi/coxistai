@@ -148,16 +148,20 @@ export class MetaService {
     tokenUrl.searchParams.set("code", code);
 
     const tokenRes = await fetch(tokenUrl.toString());
+    const tokenJson = (await tokenRes.json().catch(() => ({}))) as Record<
+      string,
+      any
+    >;
+
     if (!tokenRes.ok) {
-      const err = (await tokenRes.json().catch(() => ({}))) as Record<string, any>;
       throw new ApiError(
         400,
-        `Meta token exchange failed: ${err.error?.message || tokenRes.statusText}`,
-        [err],
+        `Meta token exchange failed: ${tokenJson.error?.message || tokenRes.statusText}`,
+        [tokenJson],
       );
     }
 
-    const shortTokenData = (await tokenRes.json()) as {
+    const shortTokenData = tokenJson as {
       access_token: string;
       token_type: string;
       expires_in?: number;
@@ -173,13 +177,15 @@ export class MetaService {
     upgradeUrl.searchParams.set("fb_exchange_token", shortTokenData.access_token);
 
     const upgradeRes = await fetch(upgradeUrl.toString());
-    const longTokenData = upgradeRes.ok
-      ? ((await upgradeRes.json()) as {
+    const upgradeJson = upgradeRes.ok
+      ? ((await upgradeRes.json().catch(() => null)) as {
           access_token: string;
           token_type: string;
           expires_in?: number;
-        })
-      : shortTokenData;
+        } | null)
+      : null;
+
+    const longTokenData = upgradeJson ?? shortTokenData;
 
     const accessToken = longTokenData.access_token;
     const expiresIn = longTokenData.expires_in || 5184000; // default ~60 days
@@ -243,21 +249,21 @@ export class MetaService {
     // 1. Query managed pages to locate linked Instagram Business Account
     const accountsUrl = `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,instagram_business_account&access_token=${encodeURIComponent(userAccessToken)}`;
     const accountsRes = await fetch(accountsUrl);
+    const accountsData = (await accountsRes.json().catch(() => ({}))) as {
+      error?: { message?: string };
+      data?: any[];
+    };
 
     if (!accountsRes.ok) {
-      const err = (await accountsRes.json().catch(() => ({}))) as Record<
-        string,
-        any
-      >;
       throw new ApiError(
         accountsRes.status,
-        `Failed to query Facebook Pages for linked Instagram: ${err.error?.message || accountsRes.statusText}`,
+        `Failed to query Facebook Pages for linked Instagram: ${accountsData.error?.message || accountsRes.statusText}`,
       );
     }
 
-    const accountsData = (await accountsRes.json()) as { data?: any[] };
-    const pageWithIg = accountsData.data?.find(
-      (p) => p.instagram_business_account?.id,
+    const pages = Array.isArray(accountsData.data) ? accountsData.data : [];
+    const pageWithIg = pages.find(
+      (p) => p?.instagram_business_account?.id,
     );
 
     if (!pageWithIg || !pageWithIg.instagram_business_account?.id) {
@@ -280,7 +286,7 @@ export class MetaService {
       };
     }
 
-    const data = (await igRes.json()) as any;
+    const data = (await igRes.json().catch(() => ({}))) as Record<string, any>;
     return {
       instagramUserId: data.id || igId,
       username: data.username || "instagram_user",
@@ -299,17 +305,20 @@ export class MetaService {
   ): Promise<FacebookPageProfile> {
     const url = `https://graph.facebook.com/v21.0/me/accounts?fields=id,name,category,followers_count,fan_count,picture&access_token=${encodeURIComponent(userAccessToken)}`;
     const res = await fetch(url);
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: { message?: string };
+      data?: any[];
+    };
 
     if (!res.ok) {
-      const err = (await res.json().catch(() => ({}))) as Record<string, any>;
       throw new ApiError(
         res.status,
-        `Failed to fetch Facebook Page profile: ${err.error?.message || res.statusText}`,
+        `Failed to fetch Facebook Page profile: ${data.error?.message || res.statusText}`,
       );
     }
 
-    const data = (await res.json()) as { data?: any[] };
-    const page = data.data?.[0];
+    const pages = Array.isArray(data.data) ? data.data : [];
+    const page = pages[0];
 
     if (!page) {
       return {
