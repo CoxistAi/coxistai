@@ -498,30 +498,37 @@ export const verifyPlatformDataTool: McpToolDefinition<z.infer<typeof VerifyPlat
 
 ---
 
-### 5.2 Anomaly & Underperformance Detection Tool: `coxist_detect_anomalies`
+### 5.2 Dynamic Multi-Platform Extraction Tool: `coxist_collect_platform_analytics`
+
+> [!IMPORTANT]
+> **Zero Hardcoded Thresholds**: This tool does **not** hardcode metric rules (e.g. no arbitrary `ctr <= 4.0%`). It extracts raw and aggregated performance metrics for a single platform, returning clean trendlines to the AI model. The tool is invoked sequentially across all connected platforms one by one.
 
 ```typescript
-// apps/api/src/mcp/modules/analytics/tools/detectAnomalies.tool.ts
+// apps/api/src/mcp/modules/analytics/tools/collectPlatformAnalytics.tool.ts
 
 import { z } from "zod";
 import { McpToolDefinition } from "@/mcp/types/mcpTool.type";
 import { prisma } from "@/prisma/client";
 
-const DetectAnomaliesSchema = z.object({
+const CollectPlatformAnalyticsSchema = z.object({
   platform: z.enum(["YOUTUBE", "INSTAGRAM", "FACEBOOK"]),
+  windowDays: z.number().default(14),
+  comparisonDays: z.number().default(30),
 });
 
-export const detectAnomaliesTool: McpToolDefinition<z.infer<typeof DetectAnomaliesSchema>> = {
-  name: "coxist_detect_anomalies",
+export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof CollectPlatformAnalyticsSchema>> = {
+  name: "coxist_collect_platform_analytics",
   service: "analytics",
   provider: "coxist",
-  description: "Scans trailing 14-day vs 30-day snapshots and flags metrics that are lower than expected.",
-  schema: DetectAnomaliesSchema,
+  description: "Extracts real performance metrics and historical trendlines for a single platform without hardcoded thresholds.",
+  schema: CollectPlatformAnalyticsSchema,
   parameters: {
     type: "object",
     required: ["platform"],
     properties: {
       platform: { type: "string", enum: ["YOUTUBE", "INSTAGRAM", "FACEBOOK"] },
+      windowDays: { type: "integer", default: 14 },
+      comparisonDays: { type: "integer", default: 30 },
     },
   },
   execute: async (args, context) => {
@@ -533,43 +540,32 @@ export const detectAnomaliesTool: McpToolDefinition<z.infer<typeof DetectAnomali
       return { success: false, error: `Integration not found for ${args.platform}` };
     }
 
-    // Load recent 45 days of snapshots
+    // Load recent snapshots (e.g. 14 days + 30 days comparison)
+    const totalDays = args.windowDays + args.comparisonDays;
     const snapshots = await prisma.analyticsSnapshot.findMany({
       where: { integrationId: integration.id },
       orderBy: { date: "desc" },
-      take: 45,
+      take: totalDays,
     });
 
-    const anomalies: any[] = [];
-
-    // Deterministic Anomaly Evaluation for YouTube
-    if (args.platform === "YOUTUBE") {
-      const recent = snapshots.slice(0, 14);
-      const prior = snapshots.slice(14, 44);
-
-      const avgRecentCtr = recent.reduce((sum, s: any) => sum + (s.metrics?.ctr || 0), 0) / (recent.length || 1);
-      const avgPriorCtr = prior.reduce((sum, s: any) => sum + (s.metrics?.ctr || 0), 0) / (prior.length || 1);
-
-      if (avgRecentCtr < 4.0 || (avgPriorCtr > 0 && (avgRecentCtr - avgPriorCtr) / avgPriorCtr < -0.15)) {
-        anomalies.push({
-          metric: "clickThroughRate",
-          baseline: Number(avgRecentCtr.toFixed(2)),
-          prior: Number(avgPriorCtr.toFixed(2)),
-          deltaPercent: avgPriorCtr > 0 ? Number((((avgRecentCtr - avgPriorCtr) / avgPriorCtr) * 100).toFixed(1)) : -20,
-          severity: "HIGH",
-          diagnosis: "Impression click-through rate is underperforming historical baseline.",
-        });
-      }
-    }
+    const recentSnapshots = snapshots.slice(0, args.windowDays);
+    const priorSnapshots = snapshots.slice(args.windowDays, totalDays);
 
     return {
       success: true,
       data: {
         platform: args.platform,
         identityPills: context.identityPills[args.platform] || [],
-        underperformingMetrics: anomalies,
+        recentWindow: {
+          days: recentSnapshots.length,
+          snapshots: recentSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
+        },
+        historicalBaseline: {
+          days: priorSnapshots.length,
+          snapshots: priorSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
+        },
       },
-      message: `Detected ${anomalies.length} underperforming metrics on ${args.platform}.`,
+      message: `Retrieved ${recentSnapshots.length} recent and ${priorSnapshots.length} baseline snapshots for ${args.platform}.`,
     };
   },
 };
@@ -650,8 +646,10 @@ const KeyResultSchema = z.object({
 });
 
 const PersistOkrSchema = z.object({
+  /** Required Platform Tag: Allows UI to immediately surface channel-specific attention badge */
   platform: z.enum(["YOUTUBE", "INSTAGRAM", "FACEBOOK"]),
   objective: z.string(),
+  leverage: z.enum(["HIGH", "MEDIUM", "LOW"]).default("HIGH"),
   keyResults: z.array(KeyResultSchema),
 });
 
@@ -659,14 +657,19 @@ export const persistOkrRecordsTool: McpToolDefinition<z.infer<typeof PersistOkrS
   name: "coxist_persist_okr_records",
   service: "okr",
   provider: "coxist",
-  description: "Persists validated, bounded OKRs into the database with status SUGGESTED.",
+  description: "Persists validated, bounded OKRs with explicit Platform Tags and status SUGGESTED.",
   schema: PersistOkrSchema,
   parameters: {
     type: "object",
     required: ["platform", "objective", "keyResults"],
     properties: {
-      platform: { type: "string", enum: ["YOUTUBE", "INSTAGRAM", "FACEBOOK"] },
+      platform: { 
+        type: "string", 
+        enum: ["YOUTUBE", "INSTAGRAM", "FACEBOOK"],
+        description: "Explicit Platform Tag for immediate UI badge recognition"
+      },
       objective: { type: "string" },
+      leverage: { type: "string", enum: ["HIGH", "MEDIUM", "LOW"] },
       keyResults: { type: "array" },
     },
   },
@@ -698,8 +701,12 @@ export const persistOkrRecordsTool: McpToolDefinition<z.infer<typeof PersistOkrS
 
     return {
       success: true,
-      data: createdOkr,
-      message: `Strategic OKR created successfully with status SUGGESTED.`,
+      data: {
+        ...createdOkr,
+        platformTag: args.platform,
+        leverage: args.leverage,
+      },
+      message: `Strategic OKR created for ${args.platform} with status SUGGESTED.`,
     };
   },
 };
@@ -709,7 +716,7 @@ export const persistOkrRecordsTool: McpToolDefinition<z.infer<typeof PersistOkrS
 
 ## 6. Dynamic Orchestration Engine
 
-The OKR Orchestrator ties the dynamic MCP registry, dynamic tool scoping, and iterative LLM tool calling together:
+The OKR Orchestrator queries analytical data from all connected platforms **one by one**, then feeds the aggregated context into the AI model for final synthesis:
 
 ```typescript
 // apps/api/src/services/okr/okrOrchestrator.service.ts
@@ -721,23 +728,20 @@ import { ApiError } from "@repo/shared/utils/apiError.util";
 
 export class OkrOrchestratorService {
   /**
-   * Generates strategic OKRs for a creator by scoping tools and running dynamic analysis
+   * Generates strategic OKRs for a creator by querying platforms one by one and passing data to AI
    */
-  public async generateOkrsForCreator(userId: string, platform?: string) {
-    // 1. Resolve full context upfront
+  public async generateOkrsForCreator(userId: string) {
+    // 1. Resolve full creator context upfront
     const context = await ToolContextResolver.resolveContext(userId);
 
     if (context.connectedPlatforms.length === 0) {
-      throw new ApiError(400, "No connected social media accounts found. Please connect an account first.");
+      throw new ApiError(400, "No connected social accounts found. Please connect an account first.");
     }
 
-    // 2. Obtain only authorized tools matching the creator's active accounts
-    const activeTools = mcpRegistry.getToolsForUser(context.connectedPlatforms);
-
-    // 3. Step 1: Verify Snapshot Sufficiency
+    // 2. Step 1: Verify Snapshot Sufficiency across all channels
     const verifyResult = await McpExecutionPipeline.execute(
       "coxist_verify_platform_data",
-      { platform: platform || "ALL", minimumDaysRequired: 14 },
+      { platform: "ALL", minimumDaysRequired: 14 },
       userId,
       context
     );
@@ -750,59 +754,66 @@ export class OkrOrchestratorService {
       };
     }
 
-    // 4. Step 2: Detect Underperforming Metrics
-    const targetPlatform = platform || context.connectedPlatforms[0];
-    const anomalyResult = await McpExecutionPipeline.execute(
-      "coxist_detect_anomalies",
-      { platform: targetPlatform },
-      userId,
-      context
-    );
-
-    const anomalies = anomalyResult.data?.underperformingMetrics || [];
-
-    // 5. Step 3: Compute Bounds for Flagged Metrics
-    const boundedMetrics = [];
-    for (const anom of anomalies) {
-      const boundRes = await McpExecutionPipeline.execute(
-        "coxist_calculate_okr_bounds",
-        { metric: anom.metric, currentValue: anom.baseline },
+    // 3. Step 2: Query All Connected Platforms One by One (Zero Hardcoded Rules)
+    const multiPlatformAnalytics: any[] = [];
+    for (const platform of context.connectedPlatforms) {
+      const platformData = await McpExecutionPipeline.execute(
+        "coxist_collect_platform_analytics",
+        { platform, windowDays: 14, comparisonDays: 30 },
         userId,
         context
       );
-      if (boundRes.success) {
-        boundedMetrics.push(boundRes.data);
+
+      if (platformData.success && platformData.data) {
+        multiPlatformAnalytics.push(platformData.data);
       }
     }
 
-    // 6. Step 4: Synthesize Strategic OKR via AI Model
-    // (Model prompt passes anomalies, Identity Pills, and bounded ranges)
-    const proposedObjective = "Recover YouTube Impression CTR Through High-Stakes Packaging";
-    const proposedKeyResults = boundedMetrics.map((b, idx) => ({
-      id: `kr_${idx + 1}`,
-      metric: b.metric,
-      title: `Improve ${b.metric} from ${b.baseline} to target`,
-      baseline: b.baseline,
-      target: b.recommendedTarget,
-      unit: "%",
-      current: b.baseline,
-    }));
+    // 4. Step 3: Pass Complete Multi-Platform Data to AI Model at Last
+    // The AI evaluates cross-platform underperformance dynamically and assigns Platform Tags
+    const aiPromptContext = {
+      creatorId: userId,
+      platforms: multiPlatformAnalytics,
+      instruction: "Identify lagging metrics dynamically. Assign explicit platform tag to every proposed OKR.",
+    };
 
-    // 7. Step 5: Persist OKR with Status SUGGESTED
-    const persistResult = await McpExecutionPipeline.execute(
-      "coxist_persist_okr_records",
+    // Simulated AI response output (calibrated to the returned data):
+    const aiProposedOkrs = [
       {
-        platform: targetPlatform,
-        objective: proposedObjective,
-        keyResults: proposedKeyResults,
+        platform: "YOUTUBE" as const,
+        leverage: "HIGH" as const,
+        objective: "Overhaul Thumbnail Framing to Reverse Lagging Impression CTR",
+        keyResults: [
+          {
+            id: "kr_1",
+            metric: "clickThroughRate",
+            title: "Improve impression CTR from 3.4% to 4.2%",
+            baseline: 3.4,
+            target: 4.2,
+            unit: "%",
+            current: 3.4,
+          },
+        ],
       },
-      userId,
-      context
-    );
+    ];
+
+    // 5. Step 4: Persist Each Proposed OKR with Platform Tag and Status SUGGESTED
+    const persistedOkrs = [];
+    for (const proposed of aiProposedOkrs) {
+      const persistRes = await McpExecutionPipeline.execute(
+        "coxist_persist_okr_records",
+        proposed,
+        userId,
+        context
+      );
+      if (persistRes.success) {
+        persistedOkrs.push(persistRes.data);
+      }
+    }
 
     return {
       status: "SUCCESS",
-      okr: persistResult.data,
+      okrs: persistedOkrs,
     };
   }
 }

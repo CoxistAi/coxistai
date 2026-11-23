@@ -6,55 +6,72 @@ This document defines the comprehensive architecture, end-to-end operational wor
 
 ## 1. Executive Overview
 
-The CoxistAI OKR Engine bridges the gap between passive cross-platform analytics and decisive creator action. Instead of presenting raw graphs that creators must decipher on their own, CoxistAI uses a dual-engine architecture:
+The CoxistAI OKR Engine bridges the gap between passive cross-platform analytics and decisive creator action. Instead of presenting raw graphs or applying hardcoded, static threshold rules (e.g. arbitrary `ctr <= 4%`), CoxistAI uses an intelligent, dynamic tool execution architecture:
 
-1. **Deterministic Analytics Verification**: Rigorously analyzes historical snapshots from integrated channels (**YouTube**, **Instagram**, **Facebook**), baseline calculations, and trend trajectories in deterministic code.
-2. **AI Synthesis & Tool Integration**: An AI pipeline evaluates underperforming metrics ("lower than expected" reach, views, watch time, engagement) and formulates structured, high-leverage Objectives and Key Results tailored to each platform's configured **Identity Pills**.
+1. **Sequential Multi-Platform Data Collection**: The tool runner queries and returns real analytical snapshot data from each connected creator channel (**YouTube**, **Instagram**, **Facebook**) **one by one**.
+2. **AI Dynamic Reasoning & Underperformance Detection**: The AI analyzes the actual trends, historical baselines, and configured **Identity Pills** across platforms. The AI determines what is underperforming or lower than expected dynamically, providing tailored strategic suggestions.
+3. **Dual Visual Badging (Platform Tag + Status Tag)**: Every generated OKR is tagged with an immediate **Platform Tag** (e.g. `[YouTube]`, `[Instagram]`, `[Facebook]`) alongside its **Status Badge** (`SUGGESTED`, `ACCEPTED`, `DISMISSED`) so creators instantly recognize at a glance which specific platform requires attention.
 
 ```mermaid
 flowchart TD
-    Client["Frontend (Next.js 16)"] -->|"POST /api/v1/okrs/generate"| Route["Express API Route"]
-    Route -->|"asyncHandler"| Controller["OkrController"]
-    Controller --> Service["OkrService / AI Orchestrator"]
-    Service -->|"1. Ingest Snapshots"| Repo["OkrRepository / Snapshots"]
-    Service -->|"2. Detect Anomalies"| Detector["Underperformance Detector"]
-    Service -->|"3. Compute Target Bounds"| BoundMath["Bounded Math Engine"]
-    Service -->|"4. Execute AI Tool"| LLM["AI Model / Custom MCP Tool"]
-    LLM -->|"5. Propose OKR Drafts"| Validator["Strict Schema & Bound Clamper"]
-    Validator -->|"6. Upsert DB (SUGGESTED)"| DB[("PostgreSQL / Prisma")]
-    DB --> Service
-    Service --> Client
+    Client["Client Request (/api/v1/okrs/generate)"] --> Controller["OkrController"]
+    Controller --> Orchestrator["OkrOrchestratorService"]
+
+    subgraph Dynamic Multi-Platform Collection
+        Orchestrator --> ToolYT["1. Tool: Fetch YouTube Analytics"]
+        Orchestrator --> ToolIG["2. Tool: Fetch Instagram Analytics"]
+        Orchestrator --> ToolFB["3. Tool: Fetch Facebook Analytics"]
+    end
+
+    ToolYT --> Aggregator["Cross-Platform Snapshot Collector"]
+    ToolIG --> Aggregator
+    ToolFB --> Aggregator
+
+    Aggregator --> LLM["AI Model (Strategist Engine)"]
+    LLM --> Decision["AI Identifies Underperforming Metrics & Proposes OKRs"]
+    Decision --> Persist["Persist OKRs with Platform Tag & Status SUGGESTED"]
+    Persist --> Client
 ```
 
 ---
 
 ## 2. Core Architectural Principles
 
-1. **Zero Hallucination Targets**: Numerical baselines and allowable target ranges are **strictly computed in code**, never hallucinated by LLMs. The model selects strategic priorities and crafts natural-language Objectives, but its Key Result targets are checked and clamped against mathematically sound ranges (e.g., baseline +5% to +25%).
-2. **Data Sufficiency Threshold**: OKR generation requires at least **14 to 28 days of historical snapshot data**. Accounts with insufficient history receive a structured `NEED_MORE_DATA` state rather than speculative recommendations.
-3. **Identity-Calibrated Goals**: When creators attach **Identity Pills** (e.g. `#storytelling`, `#quick-recipes`, `#tech-reviews`), the OKR engine uses these niches to tailor the advice (e.g. recommending hook refinements over generic upload volume).
-4. **Creator Sovereignty**: The AI proposes; the creator decides. Every suggested OKR defaults to `SUGGESTED` and only transitions to `ACCEPTED` or `DISMISSED` when the creator interacts with the readable status badges.
+1. **Zero Hardcoded Metric Rules**: **No metrics are hardcoded** (e.g. no arbitrary `ctr <= 4.0%` or `reach <= -20%`). What is considered "low" depends entirely on the creator's channel size, past performance, format, and platform context. The tool retrieves actual performance numbers from each platform one by one, and the AI evaluates relative trend shifts dynamically.
+2. **Sequential Platform Extraction**: The analytical tool queries each connected platform individually (`YouTube` $\rightarrow$ `Instagram` $\rightarrow$ `Facebook`), ensuring clean data contracts, isolated failure boundaries, and comprehensive cross-platform context before AI synthesis.
+3. **Dual-Badge Visibility**: Every OKR card surfaces a prominent **Platform Tag** alongside its **Status Badge** so the creator immediately sees which distribution channel needs attention without searching through tabs.
+4. **Data Sufficiency Threshold**: OKR generation requires at least **14 to 28 days of synchronized snapshot data**. Accounts with insufficient history receive a structured `NEED_MORE_DATA` state rather than speculative recommendations.
+5. **Creator Sovereignty**: The AI proposes; the creator decides. Every suggested OKR defaults to `SUGGESTED` and only transitions to `ACCEPTED` or `DISMISSED` when the creator interacts with the readable status badges.
 
 ---
 
 ## 3. End-to-End Operational Workflow
 
-### Phase 1: Frontend Request & Readable Status Badges
-Creators navigate to the OKR / Goal setting view on the dashboard or trigger manual regeneration.
+### Phase 1: Frontend Request & Dual Badging System
+Creators navigate to the OKR / Goal setting view on the dashboard or trigger manual regeneration via `POST /api/v1/okrs/generate`.
 
-#### Readable OKR Status Badges
-Each OKR card in the UI displays visual badges communicating lifecycle and leverage:
+#### 1. Platform Attention Tags (Immediate Channel Identification)
+Every OKR card features a prominent **Platform Tag** so creators instantly see which specific channel needs attention:
+
+| Platform Tag | UI Badge Label | Visual Style | Purpose |
+| :--- | :--- | :--- | :--- |
+| `YOUTUBE` | **YouTube** | Crimson / Red (`#FF0000`) | Highlights YouTube channel performance, packaging, CTR, or watch-time goals. |
+| `INSTAGRAM` | **Instagram** | Rose / Magenta Gradient (`#E1306C`) | Highlights Instagram Reels reach, 3s retention, or engagement goals. |
+| `FACEBOOK` | **Facebook** | Royal Blue (`#1877F2`) | Highlights Facebook Page distribution, follower retention, or post interaction. |
+
+#### 2. Readable OKR Status Badges (Lifecycle Tracking)
+Alongside the Platform Tag, each OKR displays its lifecycle status:
 
 | Status Enum | UI Badge Label | Visual Style | Meaning |
 | :--- | :--- | :--- | :--- |
-| `SUGGESTED` | **AI Suggested** | Amber / Yellow Pill | Newly generated by the AI tool, pending creator evaluation. |
+| `SUGGESTED` | **AI Suggested** | Amber / Yellow Pill | Newly generated by the AI, pending creator evaluation. |
 | `ACCEPTED` | **Active Goal** / **Working On** | Emerald / Green Pill | Creator approved the goal; active for the current 30-day period. |
 | `DISMISSED` | **Dismissed** / **Archived** | Muted Slate Pill | Creator rejected or shelved the recommendation. |
 
-Additionally, OKRs are tagged with **Strategic Leverage Tiers**:
-* **High Leverage**: Critical bottleneck (e.g., severe CTR drop on YouTube, 30%+ drop in 3-second reel reach).
-* **Medium Leverage**: Moderate growth opportunity (e.g., improving comment-to-view ratios).
-* **Low Leverage**: Minor hygiene optimization (e.g., regularizing upload schedule variance).
+#### 3. Strategic Leverage Tiers
+* **High Leverage**: Critical turnaround priority identified by the AI.
+* **Medium Leverage**: Moderate acceleration opportunity.
+* **Low Leverage**: Baseline cadence & hygiene optimization.
 
 ---
 
@@ -81,37 +98,37 @@ When `POST /api/v1/okrs/generate` is received, the backend executes verification
 
 ---
 
-### Phase 3: Anomaly & Underperformance Detection
+### Phase 3: Sequential Multi-Platform Data Collection (Zero Hardcoded Rules)
 
-Before triggering the AI tool, the engine runs deterministic anomaly detection comparing the **trailing 14-day window** against the **prior 30-day baseline**:
+Instead of applying static, hardcoded threshold rules in code (e.g. arbitrary `ctr < 4.0%`), the tool queries each connected platform **one by one**:
 
-$$\Delta\% = \frac{\text{Metric}_{14d} - \text{Metric}_{\text{prior}}}{\text{Metric}_{\text{prior}}} \times 100$$
+1. **Platform 1 Extraction (YouTube)**:
+   - Tool retrieves YouTube snapshot metrics: Impressions, CTR, Views, Average View Duration, Subscriber Growth, Top Content retention curves.
+   - Injects YouTube-specific **Identity Pills** (e.g., `#in-depth-tutorials`).
+2. **Platform 2 Extraction (Instagram)**:
+   - Tool retrieves Instagram snapshot metrics: Accounts Reached, Impressions, Reel 3-Second Retention, Saves, Shares, Engagement Rate.
+   - Injects Instagram-specific **Identity Pills** (e.g., `#quick-lifestyle-reels`).
+3. **Platform 3 Extraction (Facebook)**:
+   - Tool retrieves Facebook snapshot metrics: Page Reach, Post Engagements, Video Views, Follower Net Change.
+   - Injects Facebook-specific **Identity Pills** (e.g., `#community-discussions`).
 
-#### Underperformance Rules:
-* **YouTube**:
-  - `clickThroughRate` < 4.0% OR dropped by > 15% $\rightarrow$ **FLAGGED (High Leverage)**
-  - `averageViewDuration` dropped by > 20% $\rightarrow$ **FLAGGED (High Leverage)**
-  - `subscriberGainRate` negative or zero $\rightarrow$ **FLAGGED (Medium Leverage)**
-* **Instagram**:
-  - `reach` down by > 25% $\rightarrow$ **FLAGGED (High Leverage)**
-  - `reelRetentionRate` < 35% at 3 seconds $\rightarrow$ **FLAGGED (High Leverage)**
-  - `engagementRate` (likes + comments / reach) < 2.5% $\rightarrow$ **FLAGGED (Medium Leverage)**
-* **Facebook**:
-  - `pagePostEngagements` down by > 20% $\rightarrow$ **FLAGGED (Medium Leverage)**
-  - `fanFollowerDelta` net negative over 14 days $\rightarrow$ **FLAGGED (Low Leverage)**
+Each platform's trailing 14-day performance and historical 30-day baseline are assembled into a clean comparative structure:
 
-The detected anomalies are formatted as a structured diagnostic payload:
 ```json
 {
-  "platform": "YOUTUBE",
-  "anomalies": [
+  "creatorContext": { "userId": "usr_123" },
+  "platforms": [
     {
-      "metric": "clickThroughRate",
-      "baseline": 3.8,
-      "prior": 5.2,
-      "deltaPercent": -26.9,
-      "severity": "HIGH",
-      "diagnosis": "Severe drop in impression click-through rate over trailing 14 days"
+      "platform": "YOUTUBE",
+      "pills": ["storytelling", "cinematic-cooking"],
+      "trailing14Days": { "avgViews": 14200, "avgCtr": 3.4, "avgDurationSec": 210 },
+      "prior30DaysBaseline": { "avgViews": 18500, "avgCtr": 5.1, "avgDurationSec": 245 }
+    },
+    {
+      "platform": "INSTAGRAM",
+      "pills": ["quick-recipes", "behind-the-scenes"],
+      "trailing14Days": { "reach": 85000, "reelRetention3s": 31.2, "engagementRate": 2.1 },
+      "prior30DaysBaseline": { "reach": 120000, "reelRetention3s": 42.0, "engagementRate": 3.4 }
     }
   ]
 }
@@ -119,24 +136,29 @@ The detected anomalies are formatted as a structured diagnostic payload:
 
 ---
 
-### Phase 4: AI Tool Integration & Prompt Architecture
+### Phase 4: Dynamic AI Analysis & OKR Synthesis
 
-The API calls the AI model (or custom MCP agent) passing:
-1. Detected metric anomalies and underperforming KPIs.
-2. Current platform **Identity Pills** (niche context).
-3. Pre-calculated allowable target bounds.
+At the final stage, all collected platform datasets are passed into the AI Model (or Strategist Agent).
 
-#### System Prompt Structure:
+1. **Cross-Platform Trend Analysis**:
+   - The AI inspects the returned platform data dynamically without arbitrary static formulas.
+   - Determines which metrics are genuinely lagging or underperforming relative to the creator's individual channel history and niche Identity Pills.
+2. **Platform-Tagged OKR Generation**:
+   - The AI crafts 1 to 3 targeted OKRs.
+   - **Crucial Requirement**: Every OKR is explicitly tagged with its target `platform` (`YOUTUBE`, `INSTAGRAM`, or `FACEBOOK`) so the frontend immediately renders the corresponding **Platform Tag** badge.
+   - Proposes realistic quantitative targets derived from the creator's actual baselines.
+
+#### System Prompt Blueprint:
 ```text
 You are CoxistAI's Senior Creator Growth Strategist.
-Your objective is to review creator cross-platform anomalies and generate 1 to 3 tactical OKRs for the upcoming 30-day period.
+You have been provided with real analytical performance data collected sequentially from all of the creator's connected platforms.
 
-Guidelines:
-1. Target underperforming metrics flagged as 'HIGH' or 'MEDIUM' severity first.
-2. Use the creator's Identity Pills to calibrate advice to their specific content format.
-3. Every Objective must be inspirational and qualitative (e.g., 'Revitalize YouTube Hook Retention').
-4. Every Key Result must be strictly quantitative, with baseline, target, and unit.
-5. All target values MUST stay within the provided [minTarget, maxTarget] bounds. Never invent numbers outside this range.
+Instructions:
+1. Examine the performance across all connected platforms. Identify which platforms and metrics are underperforming or showing declining momentum relative to their past baseline.
+2. Calibrate all insights to the creator's platform-specific Identity Pills.
+3. Formulate 1 to 3 high-impact OKRs.
+4. IMPORTANT: For every OKR, explicitly assign the `platform` field ("YOUTUBE", "INSTAGRAM", or "FACEBOOK") so the creator immediately sees which platform requires attention.
+5. Every Objective must be qualitative and actionable. Every Key Result must have a baseline, target, and unit derived from real data.
 ```
 
 ---
