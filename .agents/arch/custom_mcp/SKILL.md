@@ -703,7 +703,7 @@ export const persistOkrRecordsTool: McpToolDefinition<z.infer<typeof PersistOkrS
       success: true,
       data: {
         ...createdOkr,
-        platformTag: args.platform,
+        platform: args.platform,
         leverage: args.leverage,
       },
       message: `Strategic OKR created for ${args.platform} with status SUGGESTED.`,
