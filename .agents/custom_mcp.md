@@ -1,0 +1,759 @@
+# CoxistAI Custom MCP Tool Integration & Dynamic Execution Architecture
+
+## 1. Executive Summary & Vision
+
+In **CoxistAI**, the AI assistant acts as an autonomous intelligence cockpit for creators distributing content across multiple social platforms (**YouTube**, **Instagram**, **Facebook**, and future platforms like **TikTok**, **LinkedIn**, and **X/Twitter**). Rather than acting as a simple chatbot or running on rigid, hardcoded controller logic, CoxistAI relies on a **Dynamic Model Context Protocol (MCP) & Tool Execution Engine**.
+
+This architecture guarantees that:
+1. **Tools are Decoupled & Registry-Driven**: New distribution channels and AI features register as modular tool packages without modifying core dispatchers (Open/Closed Principle).
+2. **Tools are Dynamically Scoped per Creator**: An AI session only receives tool schemas for platforms the creator has *actively connected* (e.g., if a creator only connected YouTube, Meta schemas are withheld, slashing prompt token costs and eliminating hallucinations).
+3. **Context & Credentials are Injected Dynamically**: Encrypted tokens (AES-256-GCM) are decrypted at runtime, paired with creator **Identity Pills** (niche context), and passed to the tool handler via dependency injection.
+4. **Data-First, Zero-Hardcoded Execution**: Analytical tools extract performance data platform-by-platform without arbitrary static rules (e.g. no hardcoded `ctr <= 4.0%`). The AI synthesizes cross-platform patterns and generates actionable, platform-tagged Objectives and Key Results (**OKRs**).
+
+---
+
+## 2. Current Backend Implementation Analysis & Gap Assessment
+
+A thorough architectural scan of `apps/api/src` reveals the current backend foundation:
+
+### 2.1 Existing Backend Assets
+* **Authentication & OAuth Pipelines**:
+  * `src/services/youtube/youtube.service.ts` & `src/controllers/youtube/youtube.controller.ts`: Generates Google OAuth URLs with offline access and exchanges codes for tokens.
+  * `src/services/meta/meta.service.ts` & `src/controllers/meta/meta.controller.ts`: Manages Meta Graph API OAuth (Instagram Business accounts & Facebook Pages), token upgrades to 60-day long-lived access tokens, and profile queries.
+* **Security & Encryption**:
+  * `src/utils/encryption.util.ts`: AES-256-GCM authenticated cipher with IV and authentication tag validation (`encryptToken` and `decryptToken`).
+* **Database Models (`src/prisma/schema.prisma`)**:
+  * `User`: Primary creator identity.
+  * `Integration`: 1-to-1 platform mapping (`YOUTUBE`, `INSTAGRAM`, `FACEBOOK`) with `ACTIVE`, `NEEDS_REAUTH`, or `REVOKED` status.
+  * `YouTubeIntegration`, `InstagramIntegration`, `FacebookIntegration`: Encrypted access and refresh tokens.
+  * `IdentityPill`: Creator audience/content niche tags (`#storytelling`, `#quick-recipes`) attached per integration.
+  * `AnalyticsSnapshot` & `ContentSnapshot`: Cached daily time-series performance data.
+  * `Okr`: Goal records with `OkrStatus` (`SUGGESTED`, `ACCEPTED`, `DISMISSED`) and JSON key results.
+
+### 2.2 Architectural Gap: Why a Dynamic MCP Engine is Required
+Currently, `apps/api` handles OAuth ingestion and database storage, but lacks an AI tool abstraction layer:
+* **Risk of Hardcoded Dispatchers**: Without an MCP registry, adding AI tool calls defaults to massive `switch(toolName)` controllers that combine database lookups, crypto decryption, and external API requests into single files.
+* **Static Schema Dumps**: Passing every supported tool definition to LLMs on every request inflates prompt tokens and leads to hallucinated tool calls for disconnected platforms.
+* **Missing Execution Boundaries**: Direct LLM tool execution lacks unified timeouts, Zod argument validation, and transactional database isolation.
+
+The Dynamic MCP Engine solves these gaps by introducing an extensible, standardized execution layer.
+
+---
+
+## 3. Dynamic MCP Architecture for CoxistAI
+
+```mermaid
+flowchart TD
+    Client["Frontend Request (/api/v1/okrs/generate)"] --> Controller["OkrController"]
+    Controller --> Orchestrator["OkrOrchestratorService"]
+
+    subgraph Dynamic Context & Scoping Phase
+        Orchestrator --> Resolver["ToolContextResolver.resolveContext(userId)"]
+        Resolver --> DB_User[("Prisma: User & Integrations")]
+        Resolver --> Crypto["AES-256-GCM Token Decryption"]
+        Resolver --> DB_Pills[("Prisma: IdentityPills")]
+        
+        Resolver --> ContextObj["ToolExecutionContext"]
+        ContextObj --> Scoper["mcpRegistry.getToolsForUser(connectedPlatforms)"]
+        Scoper --> ScopedSchemas["User-Scoped Tool Schemas"]
+    end
+
+    subgraph Sequential Tool Execution Pipeline
+        ScopedSchemas --> LLM["AI Model (Strategist Engine)"]
+        LLM --> ToolCall["Tool Call: coxist_collect_platform_analytics"]
+        ToolCall --> Pipeline["McpExecutionPipeline.execute()"]
+        
+        Pipeline --> AuthGate["Platform Auth Gate"]
+        AuthGate --> ZodValidation["Zod Schema Validation"]
+        ZodValidation --> TimeoutWrap["15s Timeout Wrapper"]
+        TimeoutWrap --> ToolHandler["Platform Tool Handler"]
+        
+        ToolHandler --> Snapshots[("Prisma: AnalyticsSnapshot")]
+        Snapshots --> CleanData["Raw & Aggregated Trendlines"]
+    end
+
+    CleanData --> LLM
+    LLM --> FinalResponse["Synthesized OKRs with Platform Tags & SUGGESTED Status"]
+    FinalResponse --> PersistTool["Tool: coxist_persist_okr_records"]
+    PersistTool --> DB_OKR[("Prisma: Okr Table")]
+    DB_OKR --> Client
+```
+
+---
+
+## 4. Core System Blueprint
+
+The dynamic engine is structured into 4 decoupled components:
+
+### 4.1 Type Definitions: Unified MCP Tool Interface (`src/mcp/types/mcpTool.type.ts`)
+
+```typescript
+import { z } from "zod";
+
+export interface PlatformTokenContext {
+  accessToken: string;
+  refreshToken?: string;
+  tokenExpiresAt?: Date | null;
+  scopes: string[];
+}
+
+export interface ToolExecutionContext {
+  userId: string;
+  userEmail: string;
+  clientTimezone: string;
+  clientDateTime: string;
+  /** Active connected platforms (e.g. ['YOUTUBE', 'INSTAGRAM']) */
+  connectedPlatforms: string[];
+  /** Decrypted OAuth credentials per active platform */
+  tokens: Record<string, PlatformTokenContext>;
+  /** Creator niche categorization per platform */
+  identityPills: Record<string, string[]>;
+  /** User subscription state */
+  subscription: {
+    planType: "TRIAL" | "MONTHLY" | "YEARLY";
+    status: "TRIALING" | "ACTIVE" | "PAST_DUE" | "CANCELED" | "EXPIRED";
+  };
+}
+
+export interface McpToolResult<T = any> {
+  success: boolean;
+  data?: T;
+  message?: string;
+  error?: string;
+}
+
+export interface McpToolDefinition<TArgs = any, TResult = any> {
+  /** Unique namespaced tool identifier (e.g. "coxist_collect_platform_analytics") */
+  name: string;
+  /** Human-readable service category */
+  service: "analytics" | "okr" | "youtube" | "instagram" | "facebook" | "optimizer" | "system";
+  /** Provider for authorization matching */
+  provider: "google" | "meta" | "coxist" | "system";
+  /** Descriptive prompt guiding LLM tool selection */
+  description: string;
+  /** Zod validation schema for argument parsing */
+  schema: z.ZodType<TArgs>;
+  /** JSON Schema representation for LLM function calling */
+  parameters: Record<string, any>;
+  /** Minimum authorization scope required */
+  requiredScopes?: string[];
+  /** Execution handler with context injection */
+  execute: (args: TArgs, context: ToolExecutionContext) => Promise<McpToolResult<TResult>>;
+}
+```
+
+---
+
+### 4.2 The Dynamic Tool Registry (`src/mcp/registry/mcpRegistry.ts`)
+
+The Singleton Registry enables tools and feature modules to register independently during server initialization:
+
+```typescript
+import { McpToolDefinition } from "../types/mcpTool.type";
+
+class McpToolRegistry {
+  private static instance: McpToolRegistry;
+  private tools: Map<string, McpToolDefinition> = new Map();
+
+  private constructor() {}
+
+  public static getInstance(): McpToolRegistry {
+    if (!McpToolRegistry.instance) {
+      McpToolRegistry.instance = new McpToolRegistry();
+    }
+    return McpToolRegistry.instance;
+  }
+
+  /** Register an individual tool */
+  public register(tool: McpToolDefinition): void {
+    if (this.tools.has(tool.name)) {
+      console.warn(`[MCP Registry] Warning: Overwriting existing tool "${tool.name}"`);
+    }
+    this.tools.set(tool.name, tool);
+    console.log(`[MCP Registry] Registered tool: [${tool.service}] ${tool.name}`);
+  }
+
+  /** Register a collection of tools from a module */
+  public registerModule(module: { tools: McpToolDefinition[] }): void {
+    module.tools.forEach((tool) => this.register(tool));
+  }
+
+  /** Retrieve a tool by name */
+  public get(name: string): McpToolDefinition | undefined {
+    return this.tools.get(name);
+  }
+
+  /** Retrieve all registered tools */
+  public getAll(): McpToolDefinition[] {
+    return Array.from(this.tools.values());
+  }
+
+  /**
+   * Dynamically filters tools based on the creator's active connected integrations.
+   * Prevents sending Meta schemas to creators who only connected YouTube.
+   */
+  public getToolsForUser(activePlatforms: string[]): McpToolDefinition[] {
+    const normalizedActive = activePlatforms.map((p) => p.toLowerCase());
+    return this.getAll().filter((tool) => {
+      // System, analytics, and generic OKR tools are universally available
+      if (
+        tool.provider === "system" ||
+        tool.provider === "coxist" ||
+        tool.service === "analytics" ||
+        tool.service === "okr"
+      ) {
+        return true;
+      }
+      return normalizedActive.includes(tool.service.toLowerCase());
+    });
+  }
+
+  /** Formats tools for OpenAI / Anthropic / Groq function calling API */
+  public toOpenAIFunctions(tools: McpToolDefinition[]) {
+    return tools.map((t) => ({
+      type: "function" as const,
+      function: {
+        name: t.name,
+        description: t.description,
+        parameters: t.parameters,
+      },
+    }));
+  }
+}
+
+export const mcpRegistry = McpToolRegistry.getInstance();
+```
+
+---
+
+### 4.3 Context & Security Resolution Middleware (`src/mcp/pipeline/contextResolver.ts`)
+
+Instead of tools querying the database or decrypting tokens manually, this middleware prepares a secured execution context:
+
+```typescript
+import { prisma } from "@/prisma/client";
+import { ToolExecutionContext, PlatformTokenContext } from "../types/mcpTool.type";
+import { decryptToken } from "@/utils/encryption.util";
+import { ApiError } from "@repo/shared/utils/apiError.util";
+
+export class ToolContextResolver {
+  public static async resolveContext(
+    userId: string,
+    temporalContext?: { clientTimezone?: string; clientDateTime?: string }
+  ): Promise<ToolExecutionContext> {
+    const user = await prisma.user.findFirst({
+      where: userId.includes("@") ? { email: userId } : { id: userId },
+      include: {
+        integrations: {
+          include: {
+            youtube: true,
+            facebook: true,
+            instagram: true,
+            identityPills: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new ApiError(404, `User not found: ${userId}`);
+    }
+
+    const connectedPlatforms: string[] = [];
+    const tokens: Record<string, PlatformTokenContext> = {};
+    const identityPills: Record<string, string[]> = {};
+
+    for (const integration of user.integrations) {
+      if (integration.status !== "ACTIVE") continue;
+
+      const platform = integration.platform;
+      connectedPlatforms.push(platform);
+      identityPills[platform] = integration.identityPills.map((p) => p.label);
+
+      // Decrypt OAuth tokens safely using AES-256-GCM
+      if (platform === "YOUTUBE" && integration.youtube?.accessTokenEnc) {
+        tokens.YOUTUBE = {
+          accessToken: decryptToken(integration.youtube.accessTokenEnc),
+          refreshToken: integration.youtube.refreshTokenEnc
+            ? decryptToken(integration.youtube.refreshTokenEnc)
+            : undefined,
+          tokenExpiresAt: integration.youtube.tokenExpiresAt,
+          scopes: integration.youtube.scopes,
+        };
+      } else if (platform === "FACEBOOK" && integration.facebook?.accessTokenEnc) {
+        tokens.FACEBOOK = {
+          accessToken: decryptToken(integration.facebook.accessTokenEnc),
+          tokenExpiresAt: integration.facebook.tokenExpiresAt,
+          scopes: integration.facebook.scopes,
+        };
+      } else if (platform === "INSTAGRAM" && integration.instagram?.accessTokenEnc) {
+        tokens.INSTAGRAM = {
+          accessToken: decryptToken(integration.instagram.accessTokenEnc),
+          tokenExpiresAt: integration.instagram.tokenExpiresAt,
+          scopes: integration.instagram.scopes,
+        };
+      }
+    }
+
+    return {
+      userId: user.id,
+      userEmail: user.email,
+      clientTimezone: temporalContext?.clientTimezone || "UTC",
+      clientDateTime: temporalContext?.clientDateTime || new Date().toISOString(),
+      connectedPlatforms,
+      tokens,
+      identityPills,
+      subscription: {
+        planType: "TRIAL",
+        status: "TRIALING",
+      },
+    };
+  }
+}
+```
+
+---
+
+### 4.4 The Safe Execution Pipeline (`src/mcp/pipeline/mcpExecutionPipeline.ts`)
+
+Encapsulates argument validation, authorization checks, timeouts, and error handling:
+
+```typescript
+import { mcpRegistry } from "../registry/mcpRegistry";
+import { ToolContextResolver } from "./contextResolver";
+import { McpToolResult, ToolExecutionContext } from "../types/mcpTool.type";
+
+export class McpExecutionPipeline {
+  /**
+   * Executes an MCP tool safely through validation and authorization gates
+   */
+  public static async execute(
+    toolName: string,
+    rawArgs: any,
+    userId: string,
+    injectedContext?: ToolExecutionContext,
+    temporalContext?: { clientTimezone?: string; clientDateTime?: string }
+  ): Promise<McpToolResult> {
+    const tool = mcpRegistry.get(toolName);
+    if (!tool) {
+      return {
+        success: false,
+        error: `Tool "${toolName}" is not registered in the CoxistAI MCP registry.`,
+      };
+    }
+
+    try {
+      // 1. Argument validation via Zod
+      const validatedArgs = tool.schema.parse(rawArgs);
+
+      // 2. Resolve Context if not pre-injected
+      const context =
+        injectedContext ??
+        (await ToolContextResolver.resolveContext(userId, temporalContext));
+
+      // 3. Platform authorization check
+      const reqPlatform = tool.service.toUpperCase();
+      if (
+        ["YOUTUBE", "INSTAGRAM", "FACEBOOK"].includes(reqPlatform) &&
+        !context.connectedPlatforms.includes(reqPlatform)
+      ) {
+        return {
+          success: false,
+          error: `Platform "${reqPlatform}" is not connected for this creator account.`,
+        };
+      }
+
+      // 4. Timed execution wrapper (15s timeout)
+      const executionPromise = tool.execute(validatedArgs, context);
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error(`Tool "${toolName}" execution timed out after 15s`)), 15000)
+      );
+
+      const result = await Promise.race([executionPromise, timeoutPromise]);
+      return result;
+    } catch (err: any) {
+      console.error(`[CoxistAI MCP Pipeline Error] Tool "${toolName}":`, err.message);
+      return {
+        success: false,
+        error:
+          err.name === "ZodError"
+            ? `Validation error: ${JSON.stringify(err.errors)}`
+            : err.message,
+      };
+    }
+  }
+}
+```
+
+---
+
+## 5. Concrete Reference Implementations
+
+These modules demonstrate how CoxistAI tools operate dynamically without hardcoded logic:
+
+### 5.1 Sequential Extraction: `coxist_collect_platform_analytics`
+
+> **Design Rule**: Zero hardcoded thresholds (no static `ctr <= 4.0%`). This tool extracts real snapshots for an individual platform. The orchestrator calls this tool for each connected platform one by one.
+
+```typescript
+// apps/api/src/mcp/modules/analytics/tools/collectPlatformAnalytics.tool.ts
+
+import { z } from "zod";
+import { McpToolDefinition } from "@/mcp/types/mcpTool.type";
+import { prisma } from "@/prisma/client";
+
+const CollectPlatformAnalyticsSchema = z.object({
+  platform: z.enum(["YOUTUBE", "INSTAGRAM", "FACEBOOK"]),
+  windowDays: z.number().default(14),
+  comparisonDays: z.number().default(30),
+});
+
+export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof CollectPlatformAnalyticsSchema>> = {
+  name: "coxist_collect_platform_analytics",
+  service: "analytics",
+  provider: "coxist",
+  description: "Extracts real performance metrics and historical trendlines for a single platform without hardcoded thresholds.",
+  schema: CollectPlatformAnalyticsSchema,
+  parameters: {
+    type: "object",
+    required: ["platform"],
+    properties: {
+      platform: { type: "string", enum: ["YOUTUBE", "INSTAGRAM", "FACEBOOK"] },
+      windowDays: { type: "integer", default: 14 },
+      comparisonDays: { type: "integer", default: 30 },
+    },
+  },
+  execute: async (args, context) => {
+    const integration = await prisma.integration.findFirst({
+      where: { userId: context.userId, platform: args.platform },
+    });
+
+    if (!integration) {
+      return { success: false, error: `Integration not found for ${args.platform}` };
+    }
+
+    const totalDays = args.windowDays + args.comparisonDays;
+    const snapshots = await prisma.analyticsSnapshot.findMany({
+      where: { integrationId: integration.id },
+      orderBy: { date: "desc" },
+      take: totalDays,
+    });
+
+    const recentSnapshots = snapshots.slice(0, args.windowDays);
+    const priorSnapshots = snapshots.slice(args.windowDays, totalDays);
+
+    return {
+      success: true,
+      data: {
+        platform: args.platform,
+        identityPills: context.identityPills[args.platform] || [],
+        recentWindow: {
+          days: recentSnapshots.length,
+          snapshots: recentSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
+        },
+        historicalBaseline: {
+          days: priorSnapshots.length,
+          snapshots: priorSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
+        },
+      },
+      message: `Retrieved ${recentSnapshots.length} recent and ${priorSnapshots.length} baseline snapshots for ${args.platform}.`,
+    };
+  },
+};
+```
+
+---
+
+### 5.2 Mathematical Bounds Clamping: `coxist_calculate_okr_bounds`
+
+```typescript
+// apps/api/src/mcp/modules/okr/tools/calculateOkrBounds.tool.ts
+
+import { z } from "zod";
+import { McpToolDefinition } from "@/mcp/types/mcpTool.type";
+
+const CalculateOkrBoundsSchema = z.object({
+  metric: z.string(),
+  currentValue: z.number(),
+  timeframeDays: z.number().default(30),
+});
+
+export const calculateOkrBoundsTool: McpToolDefinition<z.infer<typeof CalculateOkrBoundsSchema>> = {
+  name: "coxist_calculate_okr_bounds",
+  service: "okr",
+  provider: "coxist",
+  description: "Computes allowable mathematical min/max target bounds. LLMs must propose targets within this range.",
+  schema: CalculateOkrBoundsSchema,
+  parameters: {
+    type: "object",
+    required: ["metric", "currentValue"],
+    properties: {
+      metric: { type: "string" },
+      currentValue: { type: "number" },
+      timeframeDays: { type: "integer", default: 30 },
+    },
+  },
+  execute: async (args) => {
+    const { currentValue, metric } = args;
+
+    // Realistic monthly improvement bounds: +5% to +25%
+    const allowedMin = Number((currentValue * 1.05).toFixed(2));
+    const allowedMax = Number((currentValue * 1.25).toFixed(2));
+    const recommendedTarget = Number((currentValue * 1.15).toFixed(2));
+
+    return {
+      success: true,
+      data: {
+        metric,
+        baseline: currentValue,
+        allowedMin,
+        allowedMax,
+        recommendedTarget,
+      },
+    };
+  },
+};
+```
+
+---
+
+### 5.3 Transactional OKR Persistence: `coxist_persist_okr_records`
+
+> **Pure Data Contract**: The backend persists and returns clean data attributes (`platform`, `status: "SUGGESTED"`, `leverage`). Zero visual colors or hex styling are stored or returned.
+
+```typescript
+// apps/api/src/mcp/modules/okr/tools/persistOkrRecords.tool.ts
+
+import { z } from "zod";
+import { McpToolDefinition } from "@/mcp/types/mcpTool.type";
+import { prisma } from "@/prisma/client";
+
+const KeyResultSchema = z.object({
+  id: z.string(),
+  metric: z.string(),
+  title: z.string(),
+  baseline: z.number(),
+  target: z.number(),
+  unit: z.string(),
+  current: z.number(),
+});
+
+const PersistOkrSchema = z.object({
+  platform: z.enum(["YOUTUBE", "INSTAGRAM", "FACEBOOK"]),
+  objective: z.string(),
+  leverage: z.enum(["HIGH", "MEDIUM", "LOW"]).default("HIGH"),
+  keyResults: z.array(KeyResultSchema),
+});
+
+export const persistOkrRecordsTool: McpToolDefinition<z.infer<typeof PersistOkrSchema>> = {
+  name: "coxist_persist_okr_records",
+  service: "okr",
+  provider: "coxist",
+  description: "Persists validated, bounded OKRs with explicit Platform Tags and status SUGGESTED.",
+  schema: PersistOkrSchema,
+  parameters: {
+    type: "object",
+    required: ["platform", "objective", "keyResults"],
+    properties: {
+      platform: { type: "string", enum: ["YOUTUBE", "INSTAGRAM", "FACEBOOK"] },
+      objective: { type: "string" },
+      leverage: { type: "string", enum: ["HIGH", "MEDIUM", "LOW"] },
+      keyResults: { type: "array" },
+    },
+  },
+  execute: async (args, context) => {
+    const integration = await prisma.integration.findFirst({
+      where: { userId: context.userId, platform: args.platform },
+    });
+
+    if (!integration) {
+      return { success: false, error: `Integration not found for ${args.platform}` };
+    }
+
+    const now = new Date();
+    const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+
+    const createdOkr = await prisma.$transaction(async (tx) => {
+      return tx.okr.create({
+        data: {
+          userId: context.userId,
+          integrationId: integration.id,
+          objective: args.objective,
+          keyResults: args.keyResults as any,
+          status: "SUGGESTED",
+          periodStart: now,
+          periodEnd: periodEnd,
+        },
+      });
+    });
+
+    return {
+      success: true,
+      data: {
+        id: createdOkr.id,
+        platform: args.platform,
+        status: createdOkr.status,
+        leverage: args.leverage,
+        objective: createdOkr.objective,
+        keyResults: createdOkr.keyResults,
+        periodStart: createdOkr.periodStart,
+        periodEnd: createdOkr.periodEnd,
+      },
+      message: `Strategic OKR created for ${args.platform} with status SUGGESTED.`,
+    };
+  },
+};
+```
+
+---
+
+## 6. End-to-End Dynamic Orchestration Loop
+
+This orchestrator coordinates sequential data extraction across connected platforms and invokes the AI model with complete cross-platform context:
+
+```typescript
+// apps/api/src/services/okr/okrOrchestrator.service.ts
+
+import { mcpRegistry } from "@/mcp/registry/mcpRegistry";
+import { McpExecutionPipeline } from "@/mcp/pipeline/mcpExecutionPipeline";
+import { ToolContextResolver } from "@/mcp/pipeline/contextResolver";
+import { ApiError } from "@repo/shared/utils/apiError.util";
+
+export class OkrOrchestratorService {
+  /**
+   * Orchestrates multi-platform analytics collection and dynamic AI OKR generation
+   */
+  public async generateOkrsForCreator(userId: string) {
+    // 1. Resolve creator context upfront (integrations, tokens, identity pills)
+    const context = await ToolContextResolver.resolveContext(userId);
+
+    if (context.connectedPlatforms.length === 0) {
+      throw new ApiError(400, "No connected social accounts found. Please connect an account in Settings.");
+    }
+
+    // 2. Step 1: Verify data sufficiency across all channels
+    const verifyResult = await McpExecutionPipeline.execute(
+      "coxist_verify_platform_data",
+      { platform: "ALL", minimumDaysRequired: 14 },
+      userId,
+      context
+    );
+
+    if (!verifyResult.success || !verifyResult.data?.isSufficient) {
+      return {
+        status: "NEED_MORE_DATA",
+        message: "We need at least 14 days of synchronized data before generating strategic OKRs.",
+        details: verifyResult.data,
+      };
+    }
+
+    // 3. Step 2: Query All Connected Platforms One by One (Zero Hardcoded Rules)
+    const multiPlatformAnalytics: any[] = [];
+    for (const platform of context.connectedPlatforms) {
+      const platformData = await McpExecutionPipeline.execute(
+        "coxist_collect_platform_analytics",
+        { platform, windowDays: 14, comparisonDays: 30 },
+        userId,
+        context
+      );
+
+      if (platformData.success && platformData.data) {
+        multiPlatformAnalytics.push(platformData.data);
+      }
+    }
+
+    // 4. Step 3: Pass Complete Cross-Platform Dataset to AI Model
+    // The AI evaluates cross-platform underperformance dynamically and assigns Platform Tags
+    const promptPayload = {
+      creatorId: userId,
+      platforms: multiPlatformAnalytics,
+      instruction:
+        "Evaluate recent trends against baseline. Identify declining or lagging metrics dynamically. Assign explicit platform tags ('YOUTUBE', 'INSTAGRAM', 'FACEBOOK') to every proposed OKR.",
+    };
+
+    // The AI returns structured OKR proposals (example model output):
+    const aiProposedOkrs = [
+      {
+        platform: "YOUTUBE" as const,
+        leverage: "HIGH" as const,
+        objective: "Overhaul Thumbnail Framing to Reverse Lagging Impression CTR",
+        keyResults: [
+          {
+            id: "kr_1",
+            metric: "clickThroughRate",
+            title: "Improve impression CTR from 3.4% to 4.2%",
+            baseline: 3.4,
+            target: 4.2,
+            unit: "%",
+            current: 3.4,
+          },
+        ],
+      },
+    ];
+
+    // 5. Step 4: Persist Each Proposed OKR via Transactional Tool
+    const persistedOkrs = [];
+    for (const proposed of aiProposedOkrs) {
+      const persistRes = await McpExecutionPipeline.execute(
+        "coxist_persist_okr_records",
+        proposed,
+        userId,
+        context
+      );
+      if (persistRes.success) {
+        persistedOkrs.push(persistRes.data);
+      }
+    }
+
+    return {
+      status: "SUCCESS",
+      okrs: persistedOkrs,
+    };
+  }
+}
+
+export const okrOrchestratorService = new OkrOrchestratorService();
+```
+
+---
+
+## 7. Backend Directory Layout for Implementation
+
+To implement this architecture in `apps/api`, create the following file structure:
+
+```
+apps/api/src/mcp/
+├── types/
+│   └── mcpTool.type.ts            # Core McpToolDefinition & Context contracts
+├── registry/
+│   └── mcpRegistry.ts            # Singleton tool registry with dynamic scoping
+├── pipeline/
+│   ├── contextResolver.ts        # Resolves user, decrypts tokens, loads pills
+│   └── mcpExecutionPipeline.ts   # Zod validator, authorization gate, timeout wrap
+└── modules/
+    ├── analytics/
+    │   ├── tools/
+    │   │   ├── verifyPlatformData.tool.ts
+    │   │   └── collectPlatformAnalytics.tool.ts
+    │   └── index.ts              # Exports analytics tool bundle
+    ├── okr/
+    │   ├── tools/
+    │   │   ├── calculateOkrBounds.tool.ts
+    │   │   └── persistOkrRecords.tool.ts
+    │   └── index.ts              # Exports OKR tool bundle
+    └── optimizer/                # Future: Script hook, title & thumbnail tools
+        └── index.ts
+```
+
+---
+
+## 8. Extensibility Checklist for Adding Any New Platform or Tool
+
+When introducing a new social channel (e.g., **TikTok**, **LinkedIn**, **X/Twitter**) or feature tool (e.g., **Content Optimizer**, **Weekly Summary**):
+
+- [ ] **Define Zod Schema:** Author strict input argument validation.
+- [ ] **Implement `McpToolDefinition`:** Specify `name`, `service`, `provider`, and `execute(args, context)`.
+- [ ] **Rely on `context.tokens`:** Never perform ad-hoc database lookups or manual AES decryption inside the tool; use injected credentials.
+- [ ] **Inject `context.identityPills`:** Use platform niche tags to calibrate AI outputs.
+- [ ] **Register with Registry:** Call `mcpRegistry.register(myNewTool)` in the module entrypoint.
+- [ ] **Zero Core Orchestrator Edits:** The dynamic registry automatically scopes, validates, and dispatches the new tool without touching existing routes.
