@@ -63,13 +63,11 @@ The Dynamic MCP Engine with Redis solves these gaps by introducing an extensible
 
 ```mermaid
 flowchart TD
-    Client["Frontend Request (/api/v1/okrs/generate)"] --> Controller["OkrController"]
+    Client["GET /api/v1/okrs/generate"] --> Controller["OkrController"]
     Controller --> Orchestrator["OkrOrchestratorService"]
 
-    subgraph Redis Concurrency & Rate Limit Gate
-        Orchestrator --> RateLimit{"Redis Rate Limiter: max 3/24h"}
-        RateLimit -- Exceeded --> Err429["Return 429 Too Many Requests"]
-        RateLimit -- Allowed --> Lock{"Redis Lock: SET NX EX 30"}
+    subgraph Redis Concurrency Gate
+        Orchestrator --> Lock{"Redis Lock: SET NX EX 30"}
         Lock -- Already Running --> Err409["Return 409 Generation In Progress"]
         Lock -- Acquired --> Resolver["ToolContextResolver.resolveContext(userId)"]
     end
@@ -84,26 +82,24 @@ flowchart TD
         Scoper --> ScopedSchemas["User-Scoped Tool Schemas"]
     end
 
-    subgraph Sequential Tool Execution Pipeline with Redis Cache
-        ScopedSchemas --> LLM["AI Model (Strategist Engine)"]
-        LLM --> ToolCall["Tool Call: coxist_collect_platform_analytics"]
-        ToolCall --> Pipeline["McpExecutionPipeline.execute()"]
+    subgraph Parallel Platform Data Collection via Promise.all
+        ScopedSchemas --> ParallelFetch["Promise.all — Fetch All Platforms Simultaneously"]
+        ParallelFetch --> YT["YouTube Analytics (Redis Cache-Aside)"]
+        ParallelFetch --> FB["Facebook Analytics (Redis Cache-Aside)"]
+        ParallelFetch --> IG["Instagram Analytics (Redis Cache-Aside)"]
         
-        Pipeline --> AuthGate["Platform Auth Gate"]
-        AuthGate --> ZodValidation["Zod Schema Validation"]
-        ZodValidation --> TimeoutWrap["15s Timeout Wrapper"]
-        TimeoutWrap --> ToolHandler["Platform Tool Handler"]
-        
-        ToolHandler --> RedisCache{"Redis: Check Analytics Cache"}
-        RedisCache -- Cache Hit (sub-2ms) --> CachedData["Return Cached Snapshots"]
-        RedisCache -- Cache Miss --> Snapshots[("Prisma: AnalyticsSnapshot")]
-        Snapshots --> WriteRedis["Store in Redis (TTL: 1h)"]
-        WriteRedis --> CachedData
+        YT --> Aggregator["Cross-Platform Analytics Aggregator"]
+        FB --> Aggregator
+        IG --> Aggregator
     end
 
-    CachedData --> LLM
-    LLM --> FinalResponse["Synthesized OKRs with Platform Tags & SUGGESTED Status"]
-    FinalResponse --> PersistTool["Tool: coxist_persist_okr_records"]
+    subgraph AI Analysis & Unlimited OKR Generation
+        Aggregator --> LLM["AI Model (Strategist Engine)"]
+        LLM --> Decision["AI Analyzes All Numbers, Identifies Bad Metrics"]
+        Decision --> OkrArray["Returns Unlimited Array of OKR Objects"]
+    end
+
+    OkrArray --> PersistTool["Persist Each OKR with Platform Tag & Status SUGGESTED"]
     PersistTool --> DB_OKR[("Prisma: Okr Table")]
     PersistTool --> InvalidateCache["Invalidate Redis OKR Cache: DEL coxist:okrs:<userId>:*"]
     InvalidateCache --> ReleaseLock["Release Redis Distributed Lock"]
@@ -426,9 +422,8 @@ To satisfy sub-2ms response times for high-frequency reads (dashboard navigation
 | Key Pattern | Purpose | Data Type | TTL | Invalidation Trigger |
 | :--- | :--- | :--- | :--- | :--- |
 | `coxist:analytics:<userId>:<platform>:<windowDays>` | Cached snapshot aggregates & trends | JSON String | 1 hour (3600s) | Background sync (`syncAnalytics`) |
-| `coxist:okrs:<userId>:<platform>` | Cached active & suggested OKRs list | JSON String | 15 minutes (900s) | `POST /okrs/generate`, `PATCH /okrs/:id` |
+| `coxist:okrs:<userId>:<platform>` | Cached active & suggested OKRs list | JSON String | 15 minutes (900s) | `GET /okrs/generate`, `PATCH /okrs/:id` |
 | `coxist:lock:okr_gen:<userId>` | Distributed concurrency lock (idempotency) | String | 30 seconds | Released in `finally` block or auto-expires |
-| `coxist:ratelimit:okr:<userId>` | Rate limit counter (max 3 runs / 24h) | Integer | 24 hours (86400s) | Natural 24h expiration |
 
 #### Redis Client & Resilient Cache Wrapper (`src/utils/redisCache.util.ts`):
 
@@ -507,23 +502,6 @@ export class RedisCacheUtil {
     } catch {}
   }
 
-  /**
-   * Enforce rate limits via sliding window / counter
-   */
-  public static async checkRateLimit(key: string, maxLimit = 3, windowSeconds = 86400): Promise<{ allowed: boolean; remaining: number }> {
-    try {
-      const current = await redisClient.incr(key);
-      if (current === 1) {
-        await redisClient.expire(key, windowSeconds);
-      }
-      return {
-        allowed: current <= maxLimit,
-        remaining: Math.max(0, maxLimit - current),
-      };
-    } catch {
-      return { allowed: true, remaining: 1 };
-    }
-  }
 }
 ```
 
@@ -533,9 +511,9 @@ export class RedisCacheUtil {
 
 These modules demonstrate how CoxistAI tools operate dynamically with Redis caching and zero hardcoded logic:
 
-### 5.1 Sequential Extraction with Redis Cache-Aside: `coxist_collect_platform_analytics`
+### 5.1 Per-Platform Extraction with Redis Cache-Aside: `coxist_collect_platform_analytics`
 
-> **Design Rule**: Zero hardcoded thresholds (no static `ctr <= 4.0%`). This tool extracts real snapshots for an individual platform. It implements the **Cache-Aside (Read-Through)** pattern: checks Redis first; on miss, queries PostgreSQL via Prisma and warms the 1-hour Redis cache.
+> **Design Rule**: Zero hardcoded thresholds (no static `ctr <= 4.0%`). This tool extracts real snapshots for an individual platform. It implements the **Cache-Aside (Read-Through)** pattern: checks Redis first; on miss, queries PostgreSQL via Prisma and warms the 1-hour Redis cache. The orchestrator calls this tool for **all connected platforms in parallel** via `Promise.all`.
 
 ```typescript
 // apps/api/src/mcp/modules/analytics/tools/collectPlatformAnalytics.tool.ts
@@ -773,12 +751,11 @@ export const persistOkrRecordsTool: McpToolDefinition<z.infer<typeof PersistOkrS
 
 ## 6. End-to-End Dynamic Orchestration Loop
 
-This orchestrator coordinates sequential data extraction across connected platforms and invokes the AI model with complete cross-platform context, protected by Redis rate limiting and distributed concurrency locks:
+This orchestrator fetches analytics from **all connected platforms in parallel** via `Promise.all`, passes the full cross-platform dataset to the AI model, and receives an **unlimited array of OKR objects** — the LLM decides how many OKRs to generate based on how many metrics are underperforming. Protected by a Redis distributed concurrency lock:
 
 ```typescript
 // apps/api/src/services/okr/okrOrchestrator.service.ts
 
-import { mcpRegistry } from "@/mcp/registry/mcpRegistry";
 import { McpExecutionPipeline } from "@/mcp/pipeline/mcpExecutionPipeline";
 import { ToolContextResolver } from "@/mcp/pipeline/contextResolver";
 import { RedisCacheUtil } from "@/utils/redisCache.util";
@@ -786,19 +763,21 @@ import { ApiError } from "@repo/shared/utils/apiError.util";
 
 export class OkrOrchestratorService {
   /**
-   * Orchestrates multi-platform analytics collection and dynamic AI OKR generation
-   * with Redis concurrency locking and rate-limiting protection.
+   * Orchestrates parallel multi-platform analytics collection and dynamic AI OKR generation.
+   * 
+   * Execution Flow:
+   * 1. GET /api/v1/okrs/generate is hit
+   * 2. Acquire Redis distributed lock (prevents double-click duplicate runs)
+   * 3. Resolve creator context (integrations, tokens, identity pills)
+   * 4. Parallel API calls via Promise.all: YouTube → Facebook → Instagram simultaneously
+   * 5. All platforms return data with a COMMON response structure (platform name + analytical data)
+   * 6. Once all data returns, control passes to the LLM
+   * 7. LLM analyzes ALL numbers, identifies what's wrong, creates an UNLIMITED array of OKR objects
+   * 8. Persist OKRs, invalidate Redis cache, release lock
+   * 9. Final response sent to user
    */
   public async generateOkrsForCreator(userId: string) {
-    // 1. Enforce Redis Rate Limiting (Cost Control: max 3 generations per 24 hours)
-    const rateLimitKey = `coxist:ratelimit:okr:${userId}`;
-    const rateLimit = await RedisCacheUtil.checkRateLimit(rateLimitKey, 3, 86400);
-
-    if (!rateLimit.allowed) {
-      throw new ApiError(429, "Daily OKR generation limit reached (max 3 per 24 hours). Please try again tomorrow.");
-    }
-
-    // 2. Acquire Redis Distributed Concurrency Lock (prevents double-click duplicate runs)
+    // 1. Acquire Redis Distributed Concurrency Lock (prevents double-click duplicate runs)
     const lockKey = `coxist:lock:okr_gen:${userId}`;
     const acquiredLock = await RedisCacheUtil.acquireLock(lockKey, 30);
 
@@ -807,14 +786,14 @@ export class OkrOrchestratorService {
     }
 
     try {
-      // 3. Resolve creator context upfront (integrations, tokens, identity pills)
+      // 2. Resolve creator context upfront (integrations, tokens, identity pills)
       const context = await ToolContextResolver.resolveContext(userId);
 
       if (context.connectedPlatforms.length === 0) {
         throw new ApiError(400, "No connected social accounts found. Please connect an account in Settings.");
       }
 
-      // 4. Step 1: Verify data sufficiency across all channels
+      // 3. Verify data sufficiency across all channels
       const verifyResult = await McpExecutionPipeline.execute(
         "coxist_verify_platform_data",
         { platform: "ALL", minimumDaysRequired: 14 },
@@ -830,51 +809,51 @@ export class OkrOrchestratorService {
         };
       }
 
-      // 5. Step 2: Query All Connected Platforms One by One (Zero Hardcoded Rules, Redis-Cached)
-      const multiPlatformAnalytics: any[] = [];
-      for (const platform of context.connectedPlatforms) {
-        const platformData = await McpExecutionPipeline.execute(
+      // 4. PARALLEL Platform Data Collection via Promise.all (Redis-Cached per platform)
+      //    All platforms are fetched simultaneously — YouTube, Facebook, Instagram at once.
+      //    Each returns a COMMON response structure: { platform, identityPills, recentWindow, historicalBaseline }
+      const platformFetchPromises = context.connectedPlatforms.map((platform) =>
+        McpExecutionPipeline.execute(
           "coxist_collect_platform_analytics",
           { platform, windowDays: 14, comparisonDays: 30 },
           userId,
           context
-        );
+        )
+      );
 
-        if (platformData.success && platformData.data) {
-          multiPlatformAnalytics.push(platformData.data);
-        }
+      const platformResults = await Promise.all(platformFetchPromises);
+
+      // Filter successful results into the cross-platform analytics dataset
+      const multiPlatformAnalytics = platformResults
+        .filter((result) => result.success && result.data)
+        .map((result) => result.data);
+
+      if (multiPlatformAnalytics.length === 0) {
+        throw new ApiError(500, "Failed to retrieve analytics from any connected platform.");
       }
 
-      // 6. Step 3: Pass Complete Cross-Platform Dataset to AI Model
-      // The AI evaluates cross-platform underperformance dynamically and assigns Platform Tags
+      // 5. Pass COMPLETE Cross-Platform Dataset to AI Model
+      //    The LLM receives ALL platform data at once, analyzes every metric,
+      //    identifies which platforms have bad analytical numbers, and generates
+      //    an UNLIMITED array of OKR objects — count determined by data quality.
       const promptPayload = {
         creatorId: userId,
         platforms: multiPlatformAnalytics,
-        instruction:
-          "Evaluate recent trends against baseline. Identify declining or lagging metrics dynamically. Assign explicit platform tags ('YOUTUBE', 'INSTAGRAM', 'FACEBOOK') to every proposed OKR.",
+        instruction: `You have received real analytical data from all connected platforms.
+Analyze ALL numbers across ALL platforms. Calculate trends, compare recent vs baseline.
+Identify EVERY metric that is declining, lagging, or underperforming.
+For each problem area, create an OKR with the correct platform tag.
+Generate as many OKRs as the data warrants — if many metrics are bad, create many OKRs.
+Every OKR MUST have an explicit 'platform' field ('YOUTUBE', 'INSTAGRAM', or 'FACEBOOK').`,
       };
 
-      // The AI returns structured OKR proposals (example model output):
-      const aiProposedOkrs = [
-        {
-          platform: "YOUTUBE" as const,
-          leverage: "HIGH" as const,
-          objective: "Overhaul Thumbnail Framing to Reverse Lagging Impression CTR",
-          keyResults: [
-            {
-              id: "kr_1",
-              metric: "clickThroughRate",
-              title: "Improve impression CTR from 3.4% to 4.2%",
-              baseline: 3.4,
-              target: 4.2,
-              unit: "%",
-              current: 3.4,
-            },
-          ],
-        },
-      ];
+      // The AI returns an UNLIMITED array of structured OKR proposals.
+      // Count depends entirely on how many metrics are underperforming across all platforms.
+      // Example: if YouTube CTR, Instagram reach, and Facebook engagement are ALL declining,
+      // the LLM might return 5-10+ OKRs covering each problem area.
+      const aiProposedOkrs = await this.invokeAiStrategist(promptPayload);
 
-      // 7. Step 4: Persist Each Proposed OKR via Transactional Tool
+      // 6. Persist EVERY Proposed OKR via Transactional Tool
       const persistedOkrs = [];
       for (const proposed of aiProposedOkrs) {
         const persistRes = await McpExecutionPipeline.execute(
@@ -893,9 +872,36 @@ export class OkrOrchestratorService {
         okrs: persistedOkrs,
       };
     } finally {
-      // 8. Always release the Redis distributed lock
+      // 7. Always release the Redis distributed lock
       await RedisCacheUtil.releaseLock(lockKey);
     }
+  }
+
+  /**
+   * Invokes the AI strategist model with the full cross-platform analytics dataset.
+   * Returns an unlimited array of OKR proposal objects — count driven by data quality.
+   */
+  private async invokeAiStrategist(payload: {
+    creatorId: string;
+    platforms: any[];
+    instruction: string;
+  }): Promise<Array<{
+    platform: "YOUTUBE" | "INSTAGRAM" | "FACEBOOK";
+    leverage: "HIGH" | "MEDIUM" | "LOW";
+    objective: string;
+    keyResults: Array<{
+      id: string;
+      metric: string;
+      title: string;
+      baseline: number;
+      target: number;
+      unit: string;
+      current: number;
+    }>;
+  }>> {
+    // Implementation: call Groq/OpenAI with structured output schema
+    // The AI returns as many OKRs as the data quality warrants — no artificial cap
+    throw new Error("Implement with your preferred LLM provider");
   }
 }
 

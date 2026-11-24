@@ -8,28 +8,30 @@ This document defines the comprehensive architecture, end-to-end operational wor
 
 The CoxistAI OKR Engine bridges the gap between passive cross-platform analytics and decisive creator action. Instead of presenting raw graphs or applying hardcoded, static threshold rules (e.g. arbitrary `ctr <= 4%`), CoxistAI uses an intelligent, dynamic tool execution architecture:
 
-1. **Sequential Multi-Platform Data Collection**: The tool runner queries and returns real analytical snapshot data from each connected creator channel (**YouTube**, **Instagram**, **Facebook**) **one by one**.
-2. **AI Dynamic Reasoning & Underperformance Detection**: The AI analyzes the actual trends, historical baselines, and configured **Identity Pills** across platforms. The AI determines what is underperforming or lower than expected dynamically, providing tailored strategic suggestions.
+1. **Parallel Multi-Platform Data Collection**: The orchestrator fetches real analytical snapshot data from **all** connected creator channels (**YouTube**, **Instagram**, **Facebook**) **simultaneously via `Promise.all`** — not sequentially.
+2. **AI Dynamic Reasoning & Underperformance Detection**: The AI receives the complete cross-platform dataset at once, analyzes the actual trends, historical baselines, and configured **Identity Pills** across platforms. The AI determines what is underperforming dynamically and generates an **unlimited array** of OKR suggestions — the count is driven entirely by how many metrics are in bad shape.
 3. **Dual Visual Badging (Platform Tag + Status Tag)**: Every generated OKR is tagged with an immediate **Platform Tag** (e.g. `[YouTube]`, `[Instagram]`, `[Facebook]`) alongside its **Status Badge** (`SUGGESTED`, `ACCEPTED`, `DISMISSED`) so creators instantly recognize at a glance which specific platform requires attention.
 
 ```mermaid
 flowchart TD
-    Client["Client Request (/api/v1/okrs/generate)"] --> Controller["OkrController"]
+    Client["GET /api/v1/okrs/generate"] --> Controller["OkrController"]
     Controller --> Orchestrator["OkrOrchestratorService"]
 
-    subgraph Dynamic Multi-Platform Collection
-        Orchestrator --> ToolYT["1. Tool: Fetch YouTube Analytics"]
-        Orchestrator --> ToolIG["2. Tool: Fetch Instagram Analytics"]
-        Orchestrator --> ToolFB["3. Tool: Fetch Facebook Analytics"]
+    subgraph Parallel Multi-Platform Collection via Promise.all
+        Orchestrator --> ParallelFetch["Promise.all"]
+        ParallelFetch --> ToolYT["YouTube Analytics"]
+        ParallelFetch --> ToolFB["Facebook Analytics"]
+        ParallelFetch --> ToolIG["Instagram Analytics"]
     end
 
     ToolYT --> Aggregator["Cross-Platform Snapshot Collector"]
-    ToolIG --> Aggregator
     ToolFB --> Aggregator
+    ToolIG --> Aggregator
 
     Aggregator --> LLM["AI Model (Strategist Engine)"]
-    LLM --> Decision["AI Identifies Underperforming Metrics & Proposes OKRs"]
-    Decision --> Persist["Persist OKRs with Platform Tag & Status SUGGESTED"]
+    LLM --> Decision["AI Analyzes ALL Numbers, Identifies Every Underperforming Metric"]
+    Decision --> OkrArray["Unlimited Array of OKR Objects"]
+    OkrArray --> Persist["Persist OKRs with Platform Tag & Status SUGGESTED"]
     Persist --> Client
 ```
 
@@ -38,7 +40,8 @@ flowchart TD
 ## 2. Core Architectural Principles
 
 1. **Zero Hardcoded Metric Rules**: **No metrics are hardcoded** (e.g. no arbitrary `ctr <= 4.0%` or `reach <= -20%`). What is considered "low" depends entirely on the creator's channel size, past performance, format, and platform context. The tool retrieves actual performance numbers from each platform one by one, and the AI evaluates relative trend shifts dynamically.
-2. **Sequential Platform Extraction**: The analytical tool queries each connected platform individually (`YouTube` $\rightarrow$ `Instagram` $\rightarrow$ `Facebook`), ensuring clean data contracts, isolated failure boundaries, and comprehensive cross-platform context before AI synthesis.
+2. **Parallel Platform Extraction via `Promise.all`**: Instead of sequential one-by-one extraction, the orchestrator queries each connected platform individually but executes all fetches **simultaneously**. This ensures clean data contracts, isolated failure boundaries, and comprehensive cross-platform context — while being significantly faster than sequential execution.
+3. **Unlimited OKR Generation**: The AI generates as many OKRs as the data warrants. If analytics across multiple platforms are in bad shape, the LLM will produce many OKRs covering each problem area. There is **no artificial cap** on OKR count.
 3. **Dual-Badge Visibility**: Every OKR card surfaces a prominent **Platform Tag** alongside its **Status Badge** so the creator immediately sees which distribution channel needs attention without searching through tabs.
 4. **Data Sufficiency Threshold**: OKR generation requires at least **14 to 28 days of synchronized snapshot data**. Accounts with insufficient history receive a structured `NEED_MORE_DATA` state rather than speculative recommendations.
 5. **Creator Sovereignty**: The AI proposes; the creator decides. Every suggested OKR defaults to `SUGGESTED` and only transitions to `ACCEPTED` or `DISMISSED` when the creator interacts with the readable status badges.
@@ -48,7 +51,7 @@ flowchart TD
 ## 3. End-to-End Operational Workflow
 
 ### Phase 1: Frontend Request & Dual Badging System
-Creators navigate to the OKR / Goal setting view on the dashboard or trigger manual regeneration via `POST /api/v1/okrs/generate`.
+Creators navigate to the OKR / Goal setting view on the dashboard or trigger manual regeneration via `GET /api/v1/okrs/generate`.
 
 > [!IMPORTANT]
 > **Strict Backend/Frontend Boundary**: The Backend API **never** sends colors, CSS hex codes, or visual indicator strings. The API strictly returns raw domain data: `platform` (`"YOUTUBE" | "INSTAGRAM" | "FACEBOOK"`), `status` (`"SUGGESTED" | "ACCEPTED" | "DISMISSED"`), `leverage` (`"HIGH" | "MEDIUM" | "LOW"`), and OKR contents. The frontend UI is solely responsible for rendering the appropriate badge colors and styling based on these enum values.
@@ -80,7 +83,7 @@ Alongside the Platform Tag, each OKR displays its lifecycle status:
 
 ### Phase 2: Platform Analytics Ingestion & Redis Cache Verification
 
-When `POST /api/v1/okrs/generate` is received, the backend executes verification with a Redis cache-aside layer to ensure sub-2ms retrieval for frequently accessed metrics:
+When `GET /api/v1/okrs/generate` is received, the backend executes verification with a Redis cache-aside layer to ensure sub-2ms retrieval for frequently accessed metrics:
 
 1. **Active Integration Verification**:
    - Queries `prisma.integration` for `userId`.
@@ -103,21 +106,36 @@ When `POST /api/v1/okrs/generate` is received, the backend executes verification
 
 ---
 
-### Phase 3: Sequential Multi-Platform Data Collection (Zero Hardcoded Rules)
+### Phase 3: Parallel Multi-Platform Data Collection via `Promise.all` (Zero Hardcoded Rules)
 
-Instead of applying static, hardcoded threshold rules in code (e.g. arbitrary `ctr < 4.0%`), the tool queries each connected platform **one by one**:
+Instead of applying static, hardcoded threshold rules in code (e.g. arbitrary `ctr < 4.0%`), the orchestrator fetches analytics from **all connected platforms simultaneously** using `Promise.all`:
 
-1. **Platform 1 Extraction (YouTube)**:
-   - Tool retrieves YouTube snapshot metrics: Impressions, CTR, Views, Average View Duration, Subscriber Growth, Top Content retention curves.
+```typescript
+// All platforms fetched in parallel — not sequentially
+const platformFetchPromises = context.connectedPlatforms.map((platform) =>
+  McpExecutionPipeline.execute(
+    "coxist_collect_platform_analytics",
+    { platform, windowDays: 14, comparisonDays: 30 },
+    userId,
+    context
+  )
+);
+const platformResults = await Promise.all(platformFetchPromises);
+```
+
+Each platform tool extracts its specific metrics (Redis cache-aside per platform):
+
+1. **YouTube Analytics** (fetched in parallel):
+   - Impressions, CTR, Views, Average View Duration, Subscriber Growth, Top Content retention curves.
    - Injects YouTube-specific **Identity Pills** (e.g., `#in-depth-tutorials`).
-2. **Platform 2 Extraction (Instagram)**:
-   - Tool retrieves Instagram snapshot metrics: Accounts Reached, Impressions, Reel 3-Second Retention, Saves, Shares, Engagement Rate.
-   - Injects Instagram-specific **Identity Pills** (e.g., `#quick-lifestyle-reels`).
-3. **Platform 3 Extraction (Facebook)**:
-   - Tool retrieves Facebook snapshot metrics: Page Reach, Post Engagements, Video Views, Follower Net Change.
+2. **Facebook Analytics** (fetched in parallel):
+   - Page Reach, Post Engagements, Video Views, Follower Net Change.
    - Injects Facebook-specific **Identity Pills** (e.g., `#community-discussions`).
+3. **Instagram Analytics** (fetched in parallel):
+   - Accounts Reached, Impressions, Reel 3-Second Retention, Saves, Shares, Engagement Rate.
+   - Injects Instagram-specific **Identity Pills** (e.g., `#quick-lifestyle-reels`).
 
-Each platform's trailing 14-day performance and historical 30-day baseline are assembled into a clean comparative structure:
+All platforms return a **common response structure**:
 
 ```json
 {
@@ -141,15 +159,17 @@ Each platform's trailing 14-day performance and historical 30-day baseline are a
 
 ---
 
-### Phase 4: Dynamic AI Analysis & OKR Synthesis
+### Phase 4: Dynamic AI Analysis & Unlimited OKR Synthesis
 
-At the final stage, all collected platform datasets are passed into the AI Model (or Strategist Agent).
+Once all platform data is returned from `Promise.all`, the **complete cross-platform dataset** is passed to the AI Model (Strategist Engine) in a single call.
 
 1. **Cross-Platform Trend Analysis**:
-   - The AI inspects the returned platform data dynamically without arbitrary static formulas.
+   - The AI receives ALL platform analytics at once — it has the full picture.
+   - Inspects every metric dynamically without arbitrary static formulas.
    - Determines which metrics are genuinely lagging or underperforming relative to the creator's individual channel history and niche Identity Pills.
-2. **Platform-Tagged OKR Generation**:
-   - The AI crafts 1 to 3 targeted OKRs.
+2. **Unlimited Platform-Tagged OKR Generation**:
+   - The AI generates as many OKRs as the data warrants — **no artificial cap** (no "max 3").
+   - If YouTube CTR is declining, Instagram reach is dropping, AND Facebook engagement is low, the LLM will create separate OKRs for each problem area.
    - **Crucial Requirement**: Every OKR is explicitly tagged with its target `platform` (`YOUTUBE`, `INSTAGRAM`, or `FACEBOOK`) so the frontend immediately renders the corresponding **Platform Tag** badge.
    - Proposes realistic quantitative targets derived from the creator's actual baselines.
 
@@ -161,7 +181,7 @@ You have been provided with real analytical performance data collected sequentia
 Instructions:
 1. Examine the performance across all connected platforms. Identify which platforms and metrics are underperforming or showing declining momentum relative to their past baseline.
 2. Calibrate all insights to the creator's platform-specific Identity Pills.
-3. Formulate 1 to 3 high-impact OKRs.
+3. Formulate as many high-impact OKRs as the data warrants. If many metrics across multiple platforms are underperforming, generate many OKRs. If only one metric is slightly off, generate fewer.
 4. IMPORTANT: For every OKR, explicitly assign the `platform` field ("YOUTUBE", "INSTAGRAM", or "FACEBOOK") so the creator immediately sees which platform requires attention.
 5. Every Objective must be qualitative and actionable. Every Key Result must have a baseline, target, and unit derived from real data.
 ```
@@ -192,14 +212,11 @@ When the AI returns proposed OKRs:
 ## 4. API Endpoints Specification
 
 ### 1. Generate OKRs on Demand
-* **Route**: `POST /api/v1/okrs/generate`
+* **Route**: `GET /api/v1/okrs/generate`
 * **Headers**: `Authorization: Bearer <token>`
-* **Body** (optional):
-  ```json
-  {
-    "platform": "YOUTUBE",
-    "forceFresh": false
-  }
+* **Query Params** (optional):
+  ```
+  ?platform=YOUTUBE&forceFresh=false
   ```
 * **Response (200 OK)**:
   ```json
@@ -310,8 +327,6 @@ In compliance with [.agents/rules](file:///d:/CODING/coxist/coxistai_app/.agents
    - Never call external AI services *inside* an open Prisma transaction lock.
 4. **Redis-Backed Distributed Concurrency Lock**:
    - Acquires `coxist:lock:okr_gen:<userId>` with a 30s TTL (`SET NX EX`) to block parallel double-submit requests.
-5. **Redis Sliding-Window Rate Limiting**:
-   - `POST /api/v1/okrs/generate` is strictly rate-limited via `coxist:ratelimit:okr:<userId>` to **3 requests per user per 24 hours**.
 
 ---
 
@@ -322,9 +337,8 @@ To guarantee high-throughput and sub-2ms latency for creators repeatedly accessi
 | Key Pattern | Cached Content | TTL | Invalidation Hook |
 | :--- | :--- | :--- | :--- |
 | `coxist:analytics:<userId>:<platform>:<windowDays>` | 14-day & 30-day snapshot aggregations | 1 hour (3600s) | Flushed when background sync jobs complete for that integration |
-| `coxist:okrs:<userId>:<platform>` | Active and suggested OKR records | 15 minutes (900s) | Flushed on `POST /okrs/generate` and `PATCH /okrs/:id` mutations |
+| `coxist:okrs:<userId>:<platform>` | Active and suggested OKR records | 15 minutes (900s) | Flushed on `GET /okrs/generate` and `PATCH /okrs/:id` mutations |
 | `coxist:lock:okr_gen:<userId>` | Distributed generation lock | 30 seconds | Released in `finally` block upon completion |
-| `coxist:ratelimit:okr:<userId>` | Daily generation quota counter | 24 hours (86400s) | Natural 24h expiration |
 
 ### Graceful Degradation
 Redis operates as an acceleration cache, not a hard single point of failure. If Redis experiences network downtime or connection errors, the `RedisCacheUtil` automatically degrades to querying PostgreSQL directly via Prisma without interrupting creator workflows.
