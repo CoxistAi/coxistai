@@ -135,7 +135,7 @@ Each platform tool extracts its specific metrics (Redis cache-aside per platform
    - Accounts Reached, Impressions, Reel 3-Second Retention, Saves, Shares, Engagement Rate.
    - Injects Instagram-specific **Identity Pills** (e.g., `#quick-lifestyle-reels`).
 
-All platforms return a **common response structure**:
+All platforms return a **common, normalized response structure** with an **explicit `platform` flag**:
 
 ```json
 {
@@ -148,6 +148,12 @@ All platforms return a **common response structure**:
       "prior30DaysBaseline": { "avgViews": 18500, "avgCtr": 5.1, "avgDurationSec": 245 }
     },
     {
+      "platform": "FACEBOOK",
+      "pills": ["community-discussions"],
+      "trailing14Days": { "pageReach": 42000, "postEngagements": 1800, "videoViews": 8500 },
+      "prior30DaysBaseline": { "pageReach": 61000, "postEngagements": 2900, "videoViews": 12000 }
+    },
+    {
       "platform": "INSTAGRAM",
       "pills": ["quick-recipes", "behind-the-scenes"],
       "trailing14Days": { "reach": 85000, "reelRetention3s": 31.2, "engagementRate": 2.1 },
@@ -156,6 +162,9 @@ All platforms return a **common response structure**:
   ]
 }
 ```
+
+> [!TIP]
+> **Zero External API Overhead when Tabs Pre-Warm Redis**: Because creators typically click into their platform analytics tabs (YouTube, Facebook, or Instagram) first, that data is **already cached in Redis**. When OKR generation runs, `Promise.all` reads all connected platforms directly from Redis (sub-2ms), completely bypassing external API rate limits and database strain, then feeds the cached data directly into the LLM.
 
 ---
 

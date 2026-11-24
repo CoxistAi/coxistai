@@ -511,9 +511,11 @@ export class RedisCacheUtil {
 
 These modules demonstrate how CoxistAI tools operate dynamically with Redis caching and zero hardcoded logic:
 
-### 5.1 Per-Platform Extraction with Redis Cache-Aside: `coxist_collect_platform_analytics`
+### 5.1 Per-Platform Extraction with Redis Cache-Aside & Explicit Platform Flag: `coxist_collect_platform_analytics`
 
-> **Design Rule**: Zero hardcoded thresholds (no static `ctr <= 4.0%`). This tool extracts real snapshots for an individual platform. It implements the **Cache-Aside (Read-Through)** pattern: checks Redis first; on miss, queries PostgreSQL via Prisma and warms the 1-hour Redis cache. The orchestrator calls this tool for **all connected platforms in parallel** via `Promise.all`.
+> **Design Rule**: Zero hardcoded thresholds (no static `ctr <= 4.0%`).
+> **Zero External API Overhead when Cached**: Because the user views platform tabs (YouTube, Facebook, or Instagram) first, that analytical data is **already pre-warmed in Redis**. When the OKR engine executes `Promise.all` across connected platforms, Redis serves the data immediately with **sub-2ms latency** without hitting PostgreSQL or external social APIs.
+> **Guaranteed Platform Tagging**: Every response object strictly embeds the `platform` flag (`"YOUTUBE" | "INSTAGRAM" | "FACEBOOK"`) as the top-level property so the AI model knows with 100% certainty which numbers belong to which channel.
 
 ```typescript
 // apps/api/src/mcp/modules/analytics/tools/collectPlatformAnalytics.tool.ts
@@ -533,7 +535,7 @@ export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof Coll
   name: "coxist_collect_platform_analytics",
   service: "analytics",
   provider: "coxist",
-  description: "Extracts real performance metrics and historical trendlines with Redis caching (sub-2ms hit).",
+  description: "Extracts real performance metrics and historical trendlines with Redis caching (sub-2ms hit). Always includes explicit platform flag.",
   schema: CollectPlatformAnalyticsSchema,
   parameters: {
     type: "object",
@@ -546,13 +548,18 @@ export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof Coll
   },
   execute: async (args, context) => {
     // 1. Check Redis Cache first (Cache-Aside pattern)
+    // If the creator already visited YouTube/Facebook/Instagram tabs, this is a sub-2ms cache HIT
     const cacheKey = `coxist:analytics:${context.userId}:${args.platform}:${args.windowDays}_${args.comparisonDays}`;
-    const cachedData = await RedisCacheUtil.get(cacheKey);
+    const cachedData = await RedisCacheUtil.get<any>(cacheKey);
 
     if (cachedData) {
       return {
         success: true,
-        data: cachedData,
+        // Guaranteed: cachedData already has the explicit top-level platform flag
+        data: {
+          platform: args.platform,
+          ...cachedData,
+        },
         message: `Retrieved ${args.platform} analytics from Redis cache (sub-2ms latency).`,
       };
     }
@@ -576,8 +583,9 @@ export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof Coll
     const recentSnapshots = snapshots.slice(0, args.windowDays);
     const priorSnapshots = snapshots.slice(args.windowDays, totalDays);
 
+    // Common normalized structure across all platforms with EXPLICIT platform flag:
     const resultData = {
-      platform: args.platform,
+      platform: args.platform, // Always present: "YOUTUBE" | "INSTAGRAM" | "FACEBOOK"
       identityPills: context.identityPills[args.platform] || [],
       recentWindow: {
         days: recentSnapshots.length,
