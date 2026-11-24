@@ -1,0 +1,18 @@
+/* CoxistAi Product Look for Stageshow
+   Defined per references/looks.md: maps CoxistAi's brand tokens onto --ss-* */
+
+.look-coxist .ss-stage {
+  --ss-accent: #0063e1;
+  --ss-accent-2: #3b82f6;
+  --ss-accent-soft: rgba(0, 99, 225, 0.1);
+  --ss-accent-text: #0050b8;
+
+  --ss-font: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  --ss-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --ss-radius-sm: 6px;
+  --ss-radius-md: 8px;
+  --ss-radius-lg: 10px;
+  --ss-radius-window: 12px;
+  --ss-radius-pill: 999px;
+}
