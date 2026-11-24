@@ -34,8 +34,6 @@ export const envConfig: ServerEnv = {
     "http://localhost:3000/api/v1/credentials/callback",
   META_APP_ID: process.env.APP_ID || process.env.META_APP_ID,
   META_APP_SECRET: process.env.APP_SECRET || process.env.META_APP_SECRET,
-  ENCRYPTION_KEY:
-    process.env.ENCRYPTION_KEY ||
-    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  ENCRYPTION_KEY: required("ENCRYPTION_KEY"),
   CORS_ORIGIN: process.env.CORS_ORIGIN || "http://localhost:3000",
 };
