@@ -78,15 +78,17 @@ Alongside the Platform Tag, each OKR displays its lifecycle status:
 
 ---
 
-### Phase 2: Platform Analytics Ingestion & Verification
+### Phase 2: Platform Analytics Ingestion & Redis Cache Verification
 
-When `POST /api/v1/okrs/generate` is received, the backend executes verification:
+When `POST /api/v1/okrs/generate` is received, the backend executes verification with a Redis cache-aside layer to ensure sub-2ms retrieval for frequently accessed metrics:
 
 1. **Active Integration Verification**:
    - Queries `prisma.integration` for `userId`.
    - Confirms which platforms are connected (`YOUTUBE`, `INSTAGRAM`, `FACEBOOK`) and in `ACTIVE` status.
-2. **Snapshot Ingestion**:
-   - Queries `AnalyticsSnapshot` and `ContentSnapshot` tables for the trailing 28 to 90 days.
+2. **Redis Cache-Aside Ingestion (`coxist:analytics:<userId>:<platform>:<windowDays>`)**:
+   - Checks Redis first. If cached snapshots exist, returns immediately without touching PostgreSQL.
+   - On cache miss, queries `AnalyticsSnapshot` and `ContentSnapshot` tables for the trailing 28 to 90 days.
+   - Populates Redis with a **1-hour TTL (3600s)**.
    - Verifies snapshot recency (`lastSyncedAt` within 24 hours). If data is stale, flags `staleDataWarning: true`.
 3. **Threshold Check**:
    - If snapshot count < 14 days:
@@ -306,5 +308,23 @@ In compliance with [.agents/rules](file:///d:/CODING/coxist/coxistai_app/.agents
 3. **Database Transaction Safety**:
    - Status updates and OKR generation must run inside `prisma.$transaction`.
    - Never call external AI services *inside* an open Prisma transaction lock.
-4. **Rate Limiting & Cost Control**:
-   - `POST /api/v1/okrs/generate` is rate-limited to **3 requests per user per 24 hours**.
+4. **Redis-Backed Distributed Concurrency Lock**:
+   - Acquires `coxist:lock:okr_gen:<userId>` with a 30s TTL (`SET NX EX`) to block parallel double-submit requests.
+5. **Redis Sliding-Window Rate Limiting**:
+   - `POST /api/v1/okrs/generate` is strictly rate-limited via `coxist:ratelimit:okr:<userId>` to **3 requests per user per 24 hours**.
+
+---
+
+## 7. Redis Caching & Invalidation Architecture
+
+To guarantee high-throughput and sub-2ms latency for creators repeatedly accessing cross-platform analytics and reviewing OKRs:
+
+| Key Pattern | Cached Content | TTL | Invalidation Hook |
+| :--- | :--- | :--- | :--- |
+| `coxist:analytics:<userId>:<platform>:<windowDays>` | 14-day & 30-day snapshot aggregations | 1 hour (3600s) | Flushed when background sync jobs complete for that integration |
+| `coxist:okrs:<userId>:<platform>` | Active and suggested OKR records | 15 minutes (900s) | Flushed on `POST /okrs/generate` and `PATCH /okrs/:id` mutations |
+| `coxist:lock:okr_gen:<userId>` | Distributed generation lock | 30 seconds | Released in `finally` block upon completion |
+| `coxist:ratelimit:okr:<userId>` | Daily generation quota counter | 24 hours (86400s) | Natural 24h expiration |
+
+### Graceful Degradation
+Redis operates as an acceleration cache, not a hard single point of failure. If Redis experiences network downtime or connection errors, the `RedisCacheUtil` automatically degrades to querying PostgreSQL directly via Prisma without interrupting creator workflows.

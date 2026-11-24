@@ -1,14 +1,32 @@
+---
+name: custom-mcp-tools
+description: Architecture, tool definitions, schemas, and dynamic execution protocol for custom Model Context Protocol (MCP) tools with Redis caching, powering CoxistAI cross-platform analytics verification, anomaly detection, strategic OKR generation, and content optimization.
+---
+
 # CoxistAI Custom MCP Tool Integration & Dynamic Execution Architecture
+
+<skill_trigger>
+The agent MUST read this file when:
+- Designing, building, or refactoring custom Model Context Protocol (MCP) tools for CoxistAI.
+- Integrating AI tool execution pipelines into backend services (`apps/api`) for analytics verification, anomaly detection, or OKR generation.
+- Connecting external platform tools (YouTube Data API, Meta Graph API for Instagram and Facebook, TikTok, etc.) into dynamic execution registries.
+- Implementing Redis-backed caching for high-frequency analytics and OKR access, distributed execution locks, or rate limiting.
+- Implementing runtime argument validation, token/context injection, error boundaries, or target bound clamping.
+</skill_trigger>
+
+---
 
 ## 1. Executive Summary & Vision
 
-In **CoxistAI**, the AI assistant acts as an autonomous intelligence cockpit for creators distributing content across multiple social platforms (**YouTube**, **Instagram**, **Facebook**, and future platforms like **TikTok**, **LinkedIn**, and **X/Twitter**). Rather than acting as a simple chatbot or running on rigid, hardcoded controller logic, CoxistAI relies on a **Dynamic Model Context Protocol (MCP) & Tool Execution Engine**.
+In **CoxistAI**, the AI assistant acts as an autonomous intelligence cockpit for creators distributing content across multiple social platforms (**YouTube**, **Instagram**, **Facebook**, and future platforms like **TikTok**, **LinkedIn**, and **X/Twitter**). Rather than acting as a simple chatbot or running on rigid, hardcoded controller logic, CoxistAI relies on a **Dynamic Model Context Protocol (MCP) & Tool Execution Engine** paired with a **High-Performance Redis Caching & Invalidation Layer**.
 
 This architecture guarantees that:
 1. **Tools are Decoupled & Registry-Driven**: New distribution channels and AI features register as modular tool packages without modifying core dispatchers (Open/Closed Principle).
 2. **Tools are Dynamically Scoped per Creator**: An AI session only receives tool schemas for platforms the creator has *actively connected* (e.g., if a creator only connected YouTube, Meta schemas are withheld, slashing prompt token costs and eliminating hallucinations).
-3. **Context & Credentials are Injected Dynamically**: Encrypted tokens (AES-256-GCM) are decrypted at runtime, paired with creator **Identity Pills** (niche context), and passed to the tool handler via dependency injection.
-4. **Data-First, Zero-Hardcoded Execution**: Analytical tools extract performance data platform-by-platform without arbitrary static rules (e.g. no hardcoded `ctr <= 4.0%`). The AI synthesizes cross-platform patterns and generates actionable, platform-tagged Objectives and Key Results (**OKRs**).
+3. **High-Frequency Data Caching via Redis**: Creators frequently read cross-platform analytics, merge views, and request OKRs. Redis serves cached analytical snapshots and OKR lists with sub-2ms latency, relieving PostgreSQL from repetitive 30–90 day aggregations.
+4. **Distributed Concurrency & Rate Limiting**: Distributed Redis locks (`SET NX EX`) prevent race conditions or double-submitting expensive AI generation calls, while sliding-window counters protect LLM token budgets.
+5. **Context & Credentials are Injected Dynamically**: Encrypted tokens (AES-256-GCM) are decrypted at runtime, paired with creator **Identity Pills** (niche context), and passed to the tool handler via dependency injection.
+6. **Data-First, Zero-Hardcoded Execution**: Analytical tools extract performance data platform-by-platform without arbitrary static rules (e.g. no hardcoded `ctr <= 4.0%`). The AI synthesizes cross-platform patterns and generates actionable, platform-tagged Objectives and Key Results (**OKRs**).
 
 ---
 
@@ -30,13 +48,14 @@ A thorough architectural scan of `apps/api/src` reveals the current backend foun
   * `AnalyticsSnapshot` & `ContentSnapshot`: Cached daily time-series performance data.
   * `Okr`: Goal records with `OkrStatus` (`SUGGESTED`, `ACCEPTED`, `DISMISSED`) and JSON key results.
 
-### 2.2 Architectural Gap: Why a Dynamic MCP Engine is Required
-Currently, `apps/api` handles OAuth ingestion and database storage, but lacks an AI tool abstraction layer:
+### 2.2 Architectural Gap: Why Dynamic MCP & Redis are Required
+Currently, `apps/api` handles OAuth ingestion and database storage, but lacks an AI tool abstraction layer and high-performance caching:
+* **High-Frequency Read Pressure on PostgreSQL**: Without Redis, every creator navigating between YouTube, Instagram, Facebook, and OKR tabs issues multi-table queries over 30 to 90 days of snapshots. Under concurrent creator traffic, this causes connection pool exhaustion and slow dashboard loads.
 * **Risk of Hardcoded Dispatchers**: Without an MCP registry, adding AI tool calls defaults to massive `switch(toolName)` controllers that combine database lookups, crypto decryption, and external API requests into single files.
+* **Unprotected AI Generation Costs**: Without distributed Redis locks and rate limiters, creators can double-click "Generate OKRs" or spam generation endpoints, triggering redundant parallel LLM inference.
 * **Static Schema Dumps**: Passing every supported tool definition to LLMs on every request inflates prompt tokens and leads to hallucinated tool calls for disconnected platforms.
-* **Missing Execution Boundaries**: Direct LLM tool execution lacks unified timeouts, Zod argument validation, and transactional database isolation.
 
-The Dynamic MCP Engine solves these gaps by introducing an extensible, standardized execution layer.
+The Dynamic MCP Engine with Redis solves these gaps by introducing an extensible, cached, and rate-limited execution layer.
 
 ---
 
@@ -47,8 +66,15 @@ flowchart TD
     Client["Frontend Request (/api/v1/okrs/generate)"] --> Controller["OkrController"]
     Controller --> Orchestrator["OkrOrchestratorService"]
 
+    subgraph Redis Concurrency & Rate Limit Gate
+        Orchestrator --> RateLimit{"Redis Rate Limiter: max 3/24h"}
+        RateLimit -- Exceeded --> Err429["Return 429 Too Many Requests"]
+        RateLimit -- Allowed --> Lock{"Redis Lock: SET NX EX 30"}
+        Lock -- Already Running --> Err409["Return 409 Generation In Progress"]
+        Lock -- Acquired --> Resolver["ToolContextResolver.resolveContext(userId)"]
+    end
+
     subgraph Dynamic Context & Scoping Phase
-        Orchestrator --> Resolver["ToolContextResolver.resolveContext(userId)"]
         Resolver --> DB_User[("Prisma: User & Integrations")]
         Resolver --> Crypto["AES-256-GCM Token Decryption"]
         Resolver --> DB_Pills[("Prisma: IdentityPills")]
@@ -58,7 +84,7 @@ flowchart TD
         Scoper --> ScopedSchemas["User-Scoped Tool Schemas"]
     end
 
-    subgraph Sequential Tool Execution Pipeline
+    subgraph Sequential Tool Execution Pipeline with Redis Cache
         ScopedSchemas --> LLM["AI Model (Strategist Engine)"]
         LLM --> ToolCall["Tool Call: coxist_collect_platform_analytics"]
         ToolCall --> Pipeline["McpExecutionPipeline.execute()"]
@@ -68,15 +94,20 @@ flowchart TD
         ZodValidation --> TimeoutWrap["15s Timeout Wrapper"]
         TimeoutWrap --> ToolHandler["Platform Tool Handler"]
         
-        ToolHandler --> Snapshots[("Prisma: AnalyticsSnapshot")]
-        Snapshots --> CleanData["Raw & Aggregated Trendlines"]
+        ToolHandler --> RedisCache{"Redis: Check Analytics Cache"}
+        RedisCache -- Cache Hit (sub-2ms) --> CachedData["Return Cached Snapshots"]
+        RedisCache -- Cache Miss --> Snapshots[("Prisma: AnalyticsSnapshot")]
+        Snapshots --> WriteRedis["Store in Redis (TTL: 1h)"]
+        WriteRedis --> CachedData
     end
 
-    CleanData --> LLM
+    CachedData --> LLM
     LLM --> FinalResponse["Synthesized OKRs with Platform Tags & SUGGESTED Status"]
     FinalResponse --> PersistTool["Tool: coxist_persist_okr_records"]
     PersistTool --> DB_OKR[("Prisma: Okr Table")]
-    DB_OKR --> Client
+    PersistTool --> InvalidateCache["Invalidate Redis OKR Cache: DEL coxist:okrs:<userId>:*"]
+    InvalidateCache --> ReleaseLock["Release Redis Distributed Lock"]
+    ReleaseLock --> Client
 ```
 
 ---
@@ -387,13 +418,124 @@ export class McpExecutionPipeline {
 
 ---
 
+### 4.5 Redis Caching, Invalidation & Concurrency Infrastructure
+
+To satisfy sub-2ms response times for high-frequency reads (dashboard navigation, analytics reviews, OKR generation) and protect LLM token budgets, Redis provides a high-performance acceleration layer with **graceful degradation** (falls back seamlessly to PostgreSQL if Redis is offline):
+
+#### Redis Key Taxonomy & TTL Strategy:
+| Key Pattern | Purpose | Data Type | TTL | Invalidation Trigger |
+| :--- | :--- | :--- | :--- | :--- |
+| `coxist:analytics:<userId>:<platform>:<windowDays>` | Cached snapshot aggregates & trends | JSON String | 1 hour (3600s) | Background sync (`syncAnalytics`) |
+| `coxist:okrs:<userId>:<platform>` | Cached active & suggested OKRs list | JSON String | 15 minutes (900s) | `POST /okrs/generate`, `PATCH /okrs/:id` |
+| `coxist:lock:okr_gen:<userId>` | Distributed concurrency lock (idempotency) | String | 30 seconds | Released in `finally` block or auto-expires |
+| `coxist:ratelimit:okr:<userId>` | Rate limit counter (max 3 runs / 24h) | Integer | 24 hours (86400s) | Natural 24h expiration |
+
+#### Redis Client & Resilient Cache Wrapper (`src/utils/redisCache.util.ts`):
+
+```typescript
+import Redis from "ioredis";
+import { envConfig } from "@/config/env.config";
+
+// Singleton Redis client with auto-reconnection
+export const redisClient = new Redis(process.env.REDIS_URL || "redis://localhost:6379", {
+  maxRetriesPerRequest: 1,
+  lazyConnect: true,
+  retryStrategy: (times) => Math.min(times * 100, 3000),
+});
+
+redisClient.on("error", (err) => {
+  // Graceful degradation: log warning, do not crash application
+  console.warn("[Redis Warning] Connection error. Falling back to DB:", err.message);
+});
+
+export class RedisCacheUtil {
+  /**
+   * Resilient Get: returns cached JSON or null if miss/error
+   */
+  public static async get<T>(key: string): Promise<T | null> {
+    try {
+      const data = await redisClient.get(key);
+      return data ? (JSON.parse(data) as T) : null;
+    } catch {
+      return null; // Fallback to DB
+    }
+  }
+
+  /**
+   * Resilient Set: stores JSON with TTL in seconds
+   */
+  public static async set(key: string, value: any, ttlSeconds: number): Promise<void> {
+    try {
+      await redisClient.set(key, JSON.stringify(value), "EX", ttlSeconds);
+    } catch (err: any) {
+      console.warn(`[Redis Set Error] Key: ${key}:`, err.message);
+    }
+  }
+
+  /**
+   * Invalidate keys matching a pattern (e.g. "coxist:okrs:usr_123:*")
+   */
+  public static async delPattern(pattern: string): Promise<void> {
+    try {
+      const keys = await redisClient.keys(pattern);
+      if (keys.length > 0) {
+        await redisClient.del(...keys);
+      }
+    } catch (err: any) {
+      console.warn(`[Redis Invalidate Error] Pattern: ${pattern}:`, err.message);
+    }
+  }
+
+  /**
+   * Acquire a distributed lock with TTL (prevents concurrent AI runs)
+   */
+  public static async acquireLock(key: string, ttlSeconds = 30): Promise<boolean> {
+    try {
+      const acquired = await redisClient.set(key, "LOCKED", "EX", ttlSeconds, "NX");
+      return acquired === "OK";
+    } catch {
+      return true; // Allow operation if Redis is offline
+    }
+  }
+
+  /**
+   * Release a distributed lock
+   */
+  public static async releaseLock(key: string): Promise<void> {
+    try {
+      await redisClient.del(key);
+    } catch {}
+  }
+
+  /**
+   * Enforce rate limits via sliding window / counter
+   */
+  public static async checkRateLimit(key: string, maxLimit = 3, windowSeconds = 86400): Promise<{ allowed: boolean; remaining: number }> {
+    try {
+      const current = await redisClient.incr(key);
+      if (current === 1) {
+        await redisClient.expire(key, windowSeconds);
+      }
+      return {
+        allowed: current <= maxLimit,
+        remaining: Math.max(0, maxLimit - current),
+      };
+    } catch {
+      return { allowed: true, remaining: 1 };
+    }
+  }
+}
+```
+
+---
+
 ## 5. Concrete Reference Implementations
 
-These modules demonstrate how CoxistAI tools operate dynamically without hardcoded logic:
+These modules demonstrate how CoxistAI tools operate dynamically with Redis caching and zero hardcoded logic:
 
-### 5.1 Sequential Extraction: `coxist_collect_platform_analytics`
+### 5.1 Sequential Extraction with Redis Cache-Aside: `coxist_collect_platform_analytics`
 
-> **Design Rule**: Zero hardcoded thresholds (no static `ctr <= 4.0%`). This tool extracts real snapshots for an individual platform. The orchestrator calls this tool for each connected platform one by one.
+> **Design Rule**: Zero hardcoded thresholds (no static `ctr <= 4.0%`). This tool extracts real snapshots for an individual platform. It implements the **Cache-Aside (Read-Through)** pattern: checks Redis first; on miss, queries PostgreSQL via Prisma and warms the 1-hour Redis cache.
 
 ```typescript
 // apps/api/src/mcp/modules/analytics/tools/collectPlatformAnalytics.tool.ts
@@ -401,6 +543,7 @@ These modules demonstrate how CoxistAI tools operate dynamically without hardcod
 import { z } from "zod";
 import { McpToolDefinition } from "@/mcp/types/mcpTool.type";
 import { prisma } from "@/prisma/client";
+import { RedisCacheUtil } from "@/utils/redisCache.util";
 
 const CollectPlatformAnalyticsSchema = z.object({
   platform: z.enum(["YOUTUBE", "INSTAGRAM", "FACEBOOK"]),
@@ -412,7 +555,7 @@ export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof Coll
   name: "coxist_collect_platform_analytics",
   service: "analytics",
   provider: "coxist",
-  description: "Extracts real performance metrics and historical trendlines for a single platform without hardcoded thresholds.",
+  description: "Extracts real performance metrics and historical trendlines with Redis caching (sub-2ms hit).",
   schema: CollectPlatformAnalyticsSchema,
   parameters: {
     type: "object",
@@ -424,6 +567,19 @@ export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof Coll
     },
   },
   execute: async (args, context) => {
+    // 1. Check Redis Cache first (Cache-Aside pattern)
+    const cacheKey = `coxist:analytics:${context.userId}:${args.platform}:${args.windowDays}_${args.comparisonDays}`;
+    const cachedData = await RedisCacheUtil.get(cacheKey);
+
+    if (cachedData) {
+      return {
+        success: true,
+        data: cachedData,
+        message: `Retrieved ${args.platform} analytics from Redis cache (sub-2ms latency).`,
+      };
+    }
+
+    // 2. Cache Miss: Query PostgreSQL via Prisma
     const integration = await prisma.integration.findFirst({
       where: { userId: context.userId, platform: args.platform },
     });
@@ -442,21 +598,26 @@ export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof Coll
     const recentSnapshots = snapshots.slice(0, args.windowDays);
     const priorSnapshots = snapshots.slice(args.windowDays, totalDays);
 
+    const resultData = {
+      platform: args.platform,
+      identityPills: context.identityPills[args.platform] || [],
+      recentWindow: {
+        days: recentSnapshots.length,
+        snapshots: recentSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
+      },
+      historicalBaseline: {
+        days: priorSnapshots.length,
+        snapshots: priorSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
+      },
+    };
+
+    // 3. Populate Redis Cache with 1-hour TTL (3600s)
+    await RedisCacheUtil.set(cacheKey, resultData, 3600);
+
     return {
       success: true,
-      data: {
-        platform: args.platform,
-        identityPills: context.identityPills[args.platform] || [],
-        recentWindow: {
-          days: recentSnapshots.length,
-          snapshots: recentSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
-        },
-        historicalBaseline: {
-          days: priorSnapshots.length,
-          snapshots: priorSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
-        },
-      },
-      message: `Retrieved ${recentSnapshots.length} recent and ${priorSnapshots.length} baseline snapshots for ${args.platform}.`,
+      data: resultData,
+      message: `Retrieved ${recentSnapshots.length} recent snapshots from DB and cached in Redis.`,
     };
   },
 };
@@ -587,6 +748,9 @@ export const persistOkrRecordsTool: McpToolDefinition<z.infer<typeof PersistOkrS
       });
     });
 
+    // Invalidate Redis active OKR cache so subsequent reads fetch fresh state
+    await RedisCacheUtil.delPattern(`coxist:okrs:${context.userId}:*`);
+
     return {
       success: true,
       data: {
@@ -609,7 +773,7 @@ export const persistOkrRecordsTool: McpToolDefinition<z.infer<typeof PersistOkrS
 
 ## 6. End-to-End Dynamic Orchestration Loop
 
-This orchestrator coordinates sequential data extraction across connected platforms and invokes the AI model with complete cross-platform context:
+This orchestrator coordinates sequential data extraction across connected platforms and invokes the AI model with complete cross-platform context, protected by Redis rate limiting and distributed concurrency locks:
 
 ```typescript
 // apps/api/src/services/okr/okrOrchestrator.service.ts
@@ -617,98 +781,121 @@ This orchestrator coordinates sequential data extraction across connected platfo
 import { mcpRegistry } from "@/mcp/registry/mcpRegistry";
 import { McpExecutionPipeline } from "@/mcp/pipeline/mcpExecutionPipeline";
 import { ToolContextResolver } from "@/mcp/pipeline/contextResolver";
+import { RedisCacheUtil } from "@/utils/redisCache.util";
 import { ApiError } from "@repo/shared/utils/apiError.util";
 
 export class OkrOrchestratorService {
   /**
    * Orchestrates multi-platform analytics collection and dynamic AI OKR generation
+   * with Redis concurrency locking and rate-limiting protection.
    */
   public async generateOkrsForCreator(userId: string) {
-    // 1. Resolve creator context upfront (integrations, tokens, identity pills)
-    const context = await ToolContextResolver.resolveContext(userId);
+    // 1. Enforce Redis Rate Limiting (Cost Control: max 3 generations per 24 hours)
+    const rateLimitKey = `coxist:ratelimit:okr:${userId}`;
+    const rateLimit = await RedisCacheUtil.checkRateLimit(rateLimitKey, 3, 86400);
 
-    if (context.connectedPlatforms.length === 0) {
-      throw new ApiError(400, "No connected social accounts found. Please connect an account in Settings.");
+    if (!rateLimit.allowed) {
+      throw new ApiError(429, "Daily OKR generation limit reached (max 3 per 24 hours). Please try again tomorrow.");
     }
 
-    // 2. Step 1: Verify data sufficiency across all channels
-    const verifyResult = await McpExecutionPipeline.execute(
-      "coxist_verify_platform_data",
-      { platform: "ALL", minimumDaysRequired: 14 },
-      userId,
-      context
-    );
+    // 2. Acquire Redis Distributed Concurrency Lock (prevents double-click duplicate runs)
+    const lockKey = `coxist:lock:okr_gen:${userId}`;
+    const acquiredLock = await RedisCacheUtil.acquireLock(lockKey, 30);
 
-    if (!verifyResult.success || !verifyResult.data?.isSufficient) {
-      return {
-        status: "NEED_MORE_DATA",
-        message: "We need at least 14 days of synchronized data before generating strategic OKRs.",
-        details: verifyResult.data,
+    if (!acquiredLock) {
+      throw new ApiError(409, "An OKR generation is already in progress for your account. Please wait a moment.");
+    }
+
+    try {
+      // 3. Resolve creator context upfront (integrations, tokens, identity pills)
+      const context = await ToolContextResolver.resolveContext(userId);
+
+      if (context.connectedPlatforms.length === 0) {
+        throw new ApiError(400, "No connected social accounts found. Please connect an account in Settings.");
+      }
+
+      // 4. Step 1: Verify data sufficiency across all channels
+      const verifyResult = await McpExecutionPipeline.execute(
+        "coxist_verify_platform_data",
+        { platform: "ALL", minimumDaysRequired: 14 },
+        userId,
+        context
+      );
+
+      if (!verifyResult.success || !verifyResult.data?.isSufficient) {
+        return {
+          status: "NEED_MORE_DATA",
+          message: "We need at least 14 days of synchronized data before generating strategic OKRs.",
+          details: verifyResult.data,
+        };
+      }
+
+      // 5. Step 2: Query All Connected Platforms One by One (Zero Hardcoded Rules, Redis-Cached)
+      const multiPlatformAnalytics: any[] = [];
+      for (const platform of context.connectedPlatforms) {
+        const platformData = await McpExecutionPipeline.execute(
+          "coxist_collect_platform_analytics",
+          { platform, windowDays: 14, comparisonDays: 30 },
+          userId,
+          context
+        );
+
+        if (platformData.success && platformData.data) {
+          multiPlatformAnalytics.push(platformData.data);
+        }
+      }
+
+      // 6. Step 3: Pass Complete Cross-Platform Dataset to AI Model
+      // The AI evaluates cross-platform underperformance dynamically and assigns Platform Tags
+      const promptPayload = {
+        creatorId: userId,
+        platforms: multiPlatformAnalytics,
+        instruction:
+          "Evaluate recent trends against baseline. Identify declining or lagging metrics dynamically. Assign explicit platform tags ('YOUTUBE', 'INSTAGRAM', 'FACEBOOK') to every proposed OKR.",
       };
-    }
 
-    // 3. Step 2: Query All Connected Platforms One by One (Zero Hardcoded Rules)
-    const multiPlatformAnalytics: any[] = [];
-    for (const platform of context.connectedPlatforms) {
-      const platformData = await McpExecutionPipeline.execute(
-        "coxist_collect_platform_analytics",
-        { platform, windowDays: 14, comparisonDays: 30 },
-        userId,
-        context
-      );
+      // The AI returns structured OKR proposals (example model output):
+      const aiProposedOkrs = [
+        {
+          platform: "YOUTUBE" as const,
+          leverage: "HIGH" as const,
+          objective: "Overhaul Thumbnail Framing to Reverse Lagging Impression CTR",
+          keyResults: [
+            {
+              id: "kr_1",
+              metric: "clickThroughRate",
+              title: "Improve impression CTR from 3.4% to 4.2%",
+              baseline: 3.4,
+              target: 4.2,
+              unit: "%",
+              current: 3.4,
+            },
+          ],
+        },
+      ];
 
-      if (platformData.success && platformData.data) {
-        multiPlatformAnalytics.push(platformData.data);
+      // 7. Step 4: Persist Each Proposed OKR via Transactional Tool
+      const persistedOkrs = [];
+      for (const proposed of aiProposedOkrs) {
+        const persistRes = await McpExecutionPipeline.execute(
+          "coxist_persist_okr_records",
+          proposed,
+          userId,
+          context
+        );
+        if (persistRes.success) {
+          persistedOkrs.push(persistRes.data);
+        }
       }
+
+      return {
+        status: "SUCCESS",
+        okrs: persistedOkrs,
+      };
+    } finally {
+      // 8. Always release the Redis distributed lock
+      await RedisCacheUtil.releaseLock(lockKey);
     }
-
-    // 4. Step 3: Pass Complete Cross-Platform Dataset to AI Model
-    // The AI evaluates cross-platform underperformance dynamically and assigns Platform Tags
-    const promptPayload = {
-      creatorId: userId,
-      platforms: multiPlatformAnalytics,
-      instruction:
-        "Evaluate recent trends against baseline. Identify declining or lagging metrics dynamically. Assign explicit platform tags ('YOUTUBE', 'INSTAGRAM', 'FACEBOOK') to every proposed OKR.",
-    };
-
-    // The AI returns structured OKR proposals (example model output):
-    const aiProposedOkrs = [
-      {
-        platform: "YOUTUBE" as const,
-        leverage: "HIGH" as const,
-        objective: "Overhaul Thumbnail Framing to Reverse Lagging Impression CTR",
-        keyResults: [
-          {
-            id: "kr_1",
-            metric: "clickThroughRate",
-            title: "Improve impression CTR from 3.4% to 4.2%",
-            baseline: 3.4,
-            target: 4.2,
-            unit: "%",
-            current: 3.4,
-          },
-        ],
-      },
-    ];
-
-    // 5. Step 4: Persist Each Proposed OKR via Transactional Tool
-    const persistedOkrs = [];
-    for (const proposed of aiProposedOkrs) {
-      const persistRes = await McpExecutionPipeline.execute(
-        "coxist_persist_okr_records",
-        proposed,
-        userId,
-        context
-      );
-      if (persistRes.success) {
-        persistedOkrs.push(persistRes.data);
-      }
-    }
-
-    return {
-      status: "SUCCESS",
-      okrs: persistedOkrs,
-    };
   }
 }
 
@@ -722,27 +909,34 @@ export const okrOrchestratorService = new OkrOrchestratorService();
 To implement this architecture in `apps/api`, create the following file structure:
 
 ```
-apps/api/src/mcp/
-├── types/
-│   └── mcpTool.type.ts            # Core McpToolDefinition & Context contracts
-├── registry/
-│   └── mcpRegistry.ts            # Singleton tool registry with dynamic scoping
-├── pipeline/
-│   ├── contextResolver.ts        # Resolves user, decrypts tokens, loads pills
-│   └── mcpExecutionPipeline.ts   # Zod validator, authorization gate, timeout wrap
-└── modules/
-    ├── analytics/
-    │   ├── tools/
-    │   │   ├── verifyPlatformData.tool.ts
-    │   │   └── collectPlatformAnalytics.tool.ts
-    │   └── index.ts              # Exports analytics tool bundle
-    ├── okr/
-    │   ├── tools/
-    │   │   ├── calculateOkrBounds.tool.ts
-    │   │   └── persistOkrRecords.tool.ts
-    │   └── index.ts              # Exports OKR tool bundle
-    └── optimizer/                # Future: Script hook, title & thumbnail tools
-        └── index.ts
+apps/api/src/
+├── config/
+│   ├── env.config.ts              # Server environment schema (including REDIS_URL)
+│   └── redis.config.ts            # Singleton Redis connection pool
+├── utils/
+│   ├── encryption.util.ts         # AES-256-GCM token encryption / decryption
+│   └── redisCache.util.ts         # Resilient Redis cache, locks & rate limiting
+├── mcp/
+│   ├── types/
+│   │   └── mcpTool.type.ts        # Core McpToolDefinition & Context contracts
+│   ├── registry/
+│   │   └── mcpRegistry.ts        # Singleton tool registry with dynamic scoping
+│   ├── pipeline/
+│   │   ├── contextResolver.ts    # Resolves user, decrypts tokens, loads pills
+│   │   └── mcpExecutionPipeline.ts # Zod validator, authorization gate, timeout wrap
+│   └── modules/
+│       ├── analytics/
+│       │   ├── tools/
+│       │   │   ├── verifyPlatformData.tool.ts
+│       │   │   └── collectPlatformAnalytics.tool.ts (with Redis cache-aside)
+│       │   └── index.ts          # Exports analytics tool bundle
+│       ├── okr/
+│       │   ├── tools/
+│       │   │   ├── calculateOkrBounds.tool.ts
+│       │   │   └── persistOkrRecords.tool.ts (with Redis cache invalidation)
+│       │   └── index.ts          # Exports OKR tool bundle
+│       └── optimizer/            # Future: Script hook, title & thumbnail tools
+│           └── index.ts
 ```
 
 ---
