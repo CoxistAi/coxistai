@@ -583,10 +583,9 @@ export const collectPlatformAnalyticsTool: McpToolDefinition<z.infer<typeof Coll
     const recentSnapshots = snapshots.slice(0, args.windowDays);
     const priorSnapshots = snapshots.slice(args.windowDays, totalDays);
 
-    // Common normalized structure across all platforms with EXPLICIT platform flag:
+    // Common normalized structure across all platforms with EXPLICIT platform flag (pills kept strictly in settings/integration):
     const resultData = {
       platform: args.platform, // Always present: "YOUTUBE" | "INSTAGRAM" | "FACEBOOK"
-      identityPills: context.identityPills[args.platform] || [],
       recentWindow: {
         days: recentSnapshots.length,
         snapshots: recentSnapshots.map((s) => ({ date: s.date, metrics: s.metrics })),
