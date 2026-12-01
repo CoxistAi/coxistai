@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "prettier": "3.9.6",
-    "turbo": "^2.11.10",
+    "turbo": "^2.11.13",
     "typescript": "7.0.2"
   },
   "engines": {
@@ -19,7 +19,8 @@
   "devEngines": {
     "packageManager": {
       "name": "npm",
-      "version": "10.9.2"
+      "version": "^10.9.2",
+      "onFail": "warn"
     }
   },
   "workspaces": [
