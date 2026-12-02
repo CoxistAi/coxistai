@@ -78,9 +78,6 @@ export function PixelGrid({ theme = 'light', cellSize = 28, className }: PixelGr
       const hoverCol = pointerX >= 0 ? Math.floor(pointerX / cellSize) : -10
       const hoverRow = pointerY >= 0 ? Math.floor(pointerY / cellSize) : -10
 
-      const gridStroke =
-        theme === 'dark' ? 'rgba(148, 163, 184, 0.09)' : 'rgba(15, 23, 42, 0.045)'
-
       let needsNextFrame = false
 
       for (let r = 0; r < rows; r++) {
@@ -116,16 +113,10 @@ export function PixelGrid({ theme = 'light', cellSize = 28, className }: PixelGr
             needsNextFrame = true
           }
 
-          const x = c * cellSize
-          const y = r * cellSize
-
-          // Draw subtle squared pixel border
-          ctx.strokeStyle = gridStroke
-          ctx.lineWidth = 1
-          ctx.strokeRect(x + 0.5, y + 0.5, cellSize - 1, cellSize - 1)
-
-          // Draw smooth gradient highlight inside hovered squared pixel
+          // Only render hovered/active squared pixels; keep idle grid transparent
           if (cell.current > 0.005) {
+            const x = c * cellSize
+            const y = r * cellSize
             const grad = ctx.createLinearGradient(x, y, x + cellSize, y + cellSize)
             if (theme === 'dark') {
               grad.addColorStop(0, `rgba(0, 99, 225, ${0.42 * cell.current})`)
@@ -145,6 +136,7 @@ export function PixelGrid({ theme = 'light', cellSize = 28, className }: PixelGr
               theme === 'dark'
                 ? `rgba(96, 165, 250, ${0.45 * cell.current})`
                 : `rgba(0, 99, 225, ${0.28 * cell.current})`
+            ctx.lineWidth = 1
             ctx.strokeRect(x + 0.5, y + 0.5, cellSize - 1, cellSize - 1)
           }
         }

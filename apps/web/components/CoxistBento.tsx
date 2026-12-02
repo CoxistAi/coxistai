@@ -20,7 +20,6 @@ import {
 } from './stageshow'
 import { PixelGrid } from './PixelGrid'
 import './coxist-look.css'
-import './coxist-bento.css'
 
 type Beat = { on: boolean }
 const before: Beat = { on: false }
@@ -33,15 +32,20 @@ const beat = (delayMs: number) => async (a: Act<Beat>) => {
 
 export function CoxistBento() {
   return (
-    <div className="cb-grid">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 w-full">
       {/* Tile 1 (2 cols): Hero UI - Unified Multi-Platform Sync */}
-      <section className="cb-tile cb-tile--sync" data-crop>
-        <p className="cb-copy">
-          <strong>One pulse across channels.</strong> YouTube, Instagram, and Facebook synced from
-          official read-only APIs.
+      <section
+        className="relative flex flex-col justify-between bg-slate-50 border border-slate-200 rounded-[16px] overflow-hidden pt-6 sm:col-span-2"
+        data-crop
+      >
+        <p className="px-6 pb-4 text-[16px] leading-[1.45] tracking-[-0.015em] text-slate-500 m-0">
+          <strong className="text-slate-900 font-medium tracking-[-0.025em]">
+            One pulse across channels.
+          </strong>{' '}
+          YouTube, Instagram, and Facebook synced from official read-only APIs.
         </p>
 
-        <div className="cb-picture">
+        <div className="w-full flex items-end justify-center [&_.ss-fit]:w-full [&_.ss-fit]:flex [&_.ss-fit]:justify-center">
           <Stage
             width={560}
             height={216}
@@ -51,13 +55,13 @@ export function CoxistBento() {
             play="once"
             script={beat(350)}
             greys="cool"
-            className="look-coxist cb-stage"
+            className="look-coxist [&_.ss-stage]:bg-transparent [&_.ss-stage]:mx-auto"
           >
             {(s) => (
               <Card
                 flush
                 pad="small"
-                className="cb-sync-card"
+                className="!shadow-[var(--ss-shadow-ground)]"
                 style={{
                   position: 'absolute',
                   left: 24,
@@ -67,7 +71,7 @@ export function CoxistBento() {
               >
                 <Row
                   pad={10}
-                  lead={<span className="cb-dot yt" />}
+                  lead={<span className="w-2 h-2 rounded-full inline-block bg-red-500" />}
                   title={<Text>YouTube Studio</Text>}
                   subtitle={<Text>128.4k subscribers · 384k views</Text>}
                   meta={
@@ -87,19 +91,18 @@ export function CoxistBento() {
                 />
                 <Row
                   pad={10}
-                  lead={<span className="cb-dot ig" />}
+                  lead={<span className="w-2 h-2 rounded-full inline-block bg-pink-500" />}
                   title={<Text>Instagram Creator</Text>}
                   subtitle={<Text>55.8k followers · 9.4% reach</Text>}
                   meta={<Badge tone="neutral">Verified</Badge>}
                 />
                 <Row
                   pad={10}
-                  lead={<span className="cb-dot fb" />}
+                  lead={<span className="w-2 h-2 rounded-full inline-block bg-[#0063e1]" />}
                   title={<Text>Facebook Page</Text>}
                   subtitle={<Text>24.1k followers · 184k reach</Text>}
                   meta={<Badge tone="neutral">Verified</Badge>}
                 />
-                {/* Cropped filler row */}
                 <Row
                   pad={10}
                   lead={<Bar w={16} h={16} r={8} tone={2} />}
@@ -112,46 +115,61 @@ export function CoxistBento() {
         </div>
       </section>
 
-      {/* Tile 2 (1 col): Stat Tile - Dark contrast, Big Display Type (Rule 5 & Rule 14) */}
-      <section className="cb-tile cb-tile--stat" data-dark>
+      {/* Tile 2 (1 col): Stat Tile - Dark contrast, stat-inner above card copy */}
+      <section
+        className="relative flex flex-col justify-between bg-[#0f172a] border border-slate-800 rounded-[16px] overflow-hidden pt-3 pb-6"
+        data-dark
+      >
         <PixelGrid theme="dark" cellSize={28} />
-        <p className="cb-copy">
-          <strong>Fourteen days on us.</strong> Full access to every channel and AI goal before you
-          pay.
-        </p>
-
-        <div className="cb-picture">
+        <div className="relative z-10 w-full flex items-end justify-center [&_.ss-fit]:w-full [&_.ss-fit]:flex [&_.ss-fit]:justify-center">
           <Stage
             width={280}
-            height={180}
+            height={160}
             theme="dark"
             initial={before}
             poster={after}
             play="once"
             script={beat(480)}
-            className="look-coxist cb-stage"
+            className="look-coxist [&_.ss-stage]:bg-transparent [&_.ss-stage]:mx-auto"
           >
             {(s) => (
-              <div className="cb-stat-inner">
-                <span className="cb-stat-lead">Free trial</span>
-                <div className="cb-stat-figure">
+              <div className="flex flex-col justify-center px-6 pt-3 pb-6 h-full">
+                <span className="text-[12px] font-medium uppercase tracking-[0.06em] text-blue-400 mb-1.5">
+                  Free trial
+                </span>
+                <div className="text-[56px] font-medium leading-none tracking-[-0.04em] text-white whitespace-nowrap mb-[10px]">
                   <Count value={s.on ? 14 : 0} />{' '}
-                  <span className="cb-stat-unit">days</span>
+                  <span className="text-[24px] font-medium tracking-[-0.02em] text-slate-400">
+                    days
+                  </span>
                 </div>
-                <span className="cb-stat-sub">No credit card upfront</span>
+                <span className="text-[12px] text-slate-400">No credit card upfront</span>
               </div>
             )}
           </Stage>
         </div>
+
+        <p className="relative z-10 px-6 pt-2 text-[16px] leading-[1.45] tracking-[-0.015em] text-slate-400 m-0">
+          <strong className="text-slate-50 font-medium tracking-[-0.025em]">
+            Fourteen days on us.
+          </strong>{' '}
+          Full access to every channel and AI goal before you pay.
+        </p>
       </section>
 
       {/* Tile 3 (1 col): Component Tile - Identity Pills */}
-      <section className="cb-tile cb-tile--pills" data-crop>
-        <p className="cb-copy">
-          <strong>Identity pills.</strong> Teach the AI what each channel is for.
+      <section
+        className="relative flex flex-col justify-between bg-slate-50 border border-slate-200 rounded-[16px] overflow-hidden pt-6"
+        data-crop
+      >
+        <p className="px-6 pb-4 text-[16px] leading-[1.45] tracking-[-0.015em] text-slate-500 m-0">
+          <strong className="text-slate-900 font-medium tracking-[-0.025em]">
+            Identity pills.
+          </strong>{' '}
+          Teach the AI what each channel is for.
         </p>
 
-        <div className="cb-picture">
+        <div className="w-full flex items-end justify-center [&_.ss-fit]:w-full [&_.ss-fit]:flex [&_.ss-fit]:justify-center">
           <Stage
             width={280}
             height={196}
@@ -160,13 +178,13 @@ export function CoxistBento() {
             play="once"
             script={beat(590)}
             greys="cool"
-            className="look-coxist cb-stage"
+            className="look-coxist [&_.ss-stage]:bg-transparent [&_.ss-stage]:mx-auto"
           >
             {(s) => (
               <Card
                 pad="medium"
                 gap={12}
-                className="cb-comp-card"
+                className="!shadow-[var(--ss-shadow-ground)]"
                 style={{
                   position: 'absolute',
                   left: 20,
@@ -174,11 +192,8 @@ export function CoxistBento() {
                   top: 12,
                 }}
               >
-                <Segmented
-                  items={['YouTube', 'Instagram']}
-                  value={s.on ? 0 : 1}
-                />
-                <div className="cb-chips-wrap">
+                <Segmented items={['YouTube', 'Instagram']} value={s.on ? 0 : 1} />
+                <div className="flex flex-wrap gap-1.5 items-center">
                   <Chip>#storytelling</Chip>
                   <Chip>#deep-dive</Chip>
                   <Bar w={76} h={22} r={999} tone={1} />
@@ -190,12 +205,18 @@ export function CoxistBento() {
       </section>
 
       {/* Tile 4 (1 col): Component Tile - Trend-Bounded OKRs */}
-      <section className="cb-tile cb-tile--okr" data-crop>
-        <p className="cb-copy">
-          <strong>Bounded OKRs.</strong> Targets computed from your trend, never invented.
+      <section
+        className="relative flex flex-col justify-between bg-slate-50 border border-slate-200 rounded-[16px] overflow-hidden pt-6"
+        data-crop
+      >
+        <p className="px-6 pb-4 text-[16px] leading-[1.45] tracking-[-0.015em] text-slate-500 m-0">
+          <strong className="text-slate-900 font-medium tracking-[-0.025em]">
+            Bounded OKRs.
+          </strong>{' '}
+          Targets computed from your trend, never invented.
         </p>
 
-        <div className="cb-picture">
+        <div className="w-full flex items-end justify-center [&_.ss-fit]:w-full [&_.ss-fit]:flex [&_.ss-fit]:justify-center">
           <Stage
             width={280}
             height={196}
@@ -204,13 +225,13 @@ export function CoxistBento() {
             play="once"
             script={beat(700)}
             greys="cool"
-            className="look-coxist cb-stage"
+            className="look-coxist [&_.ss-stage]:bg-transparent [&_.ss-stage]:mx-auto"
           >
             {(s) => (
               <Card
                 pad="medium"
                 gap={10}
-                className="cb-comp-card"
+                className="!shadow-[var(--ss-shadow-ground)]"
                 style={{
                   position: 'absolute',
                   left: 20,
@@ -218,12 +239,12 @@ export function CoxistBento() {
                   top: 12,
                 }}
               >
-                <div className="cb-okr-head">
+                <div className="flex items-center justify-between text-[14px] font-medium tracking-[-0.02em]">
                   <Text>Reach +5,200 subs</Text>
                   <Badge tone="accent">+36%</Badge>
                 </div>
                 <Meter value={s.on ? 74 : 28} tone="accent" />
-                <div className="cb-okr-foot">
+                <div className="flex items-center justify-between mt-0.5">
                   <Bar w={72} h={5} tone={2} />
                   <Button
                     size="small"
@@ -240,12 +261,18 @@ export function CoxistBento() {
       </section>
 
       {/* Tile 5 (1 col): Diagram Tile - Connector from 3 channels into Weekly Brief */}
-      <section className="cb-tile cb-tile--diagram" data-crop>
-        <p className="cb-copy">
-          <strong>Monday briefs.</strong> Three channels distilled into one plain-language note.
+      <section
+        className="relative flex flex-col justify-between bg-slate-50 border border-slate-200 rounded-[16px] overflow-hidden pt-6"
+        data-crop
+      >
+        <p className="px-6 pb-4 text-[16px] leading-[1.45] tracking-[-0.015em] text-slate-500 m-0">
+          <strong className="text-slate-900 font-medium tracking-[-0.025em]">
+            Monday briefs.
+          </strong>{' '}
+          Three channels distilled into one plain-language note.
         </p>
 
-        <div className="cb-picture">
+        <div className="w-full flex items-end justify-center [&_.ss-fit]:w-full [&_.ss-fit]:flex [&_.ss-fit]:justify-center">
           <Stage
             width={280}
             height={196}
@@ -254,7 +281,7 @@ export function CoxistBento() {
             play="once"
             script={beat(810)}
             greys="cool"
-            className="look-coxist cb-stage"
+            className="look-coxist [&_.ss-stage]:bg-transparent [&_.ss-stage]:mx-auto"
           >
             {(s, rect) => {
               const rYt = rect('src-yt')
@@ -264,8 +291,8 @@ export function CoxistBento() {
 
               return (
                 <>
-                  <div className="cb-diag-nodes">
-                    <div className="cb-diag-col">
+                  <div className="flex items-center justify-between w-full px-5 py-[18px] h-full box-border">
+                    <div className="flex flex-col gap-3 items-start">
                       <Badge data-target="src-yt" tone="neutral">
                         YouTube
                       </Badge>
@@ -281,7 +308,7 @@ export function CoxistBento() {
                       data-target="dst-brief"
                       pad="small"
                       gap={6}
-                      className="cb-brief-node"
+                      className="w-24 !shadow-[var(--ss-shadow-ground)] text-[12px] font-medium tracking-[-0.01em]"
                     >
                       <Text>Week 47</Text>
                       <Bar w={64} h={5} tone={3} />
