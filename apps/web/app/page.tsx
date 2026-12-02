@@ -1,9 +1,11 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { CoxistHero } from "../components/CoxistHero";
 import { CoxistBento } from "../components/CoxistBento";
 import { CoxistComparison } from "../components/CoxistComparison";
+import { CoxistPricing } from "../components/CoxistPricing";
+import { CoxistFaq } from "../components/CoxistFaq";
 import { PixelGrid } from "../components/PixelGrid";
 import { LiquidMetalButton } from "../components/ui/liquid-metal-button";
 import { Agentation } from "agentation";
@@ -110,7 +112,7 @@ export default function HomePage() {
             </a>
           </div>
 
-          <div className="w-full max-w-[920px]">
+          <div className="w-full max-w-[1060px]">
             <CoxistHero />
           </div>
         </header>
@@ -164,7 +166,7 @@ export default function HomePage() {
         className="relative bg-slate-50 border-y border-slate-100 py-20 px-6 overflow-hidden"
       >
         <PixelGrid theme="light" cellSize={28} />
-        <div className="relative z-10 text-center max-w-[640px] mx-auto mb-12">
+        <div className="relative z-10 text-center max-w-[640px] mx-auto mb-10">
           <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#0063e1] mb-[10px]">
             Pricing
           </div>
@@ -176,49 +178,8 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="relative z-10 max-w-[440px] mx-auto bg-white border-2 border-[#0063e1] rounded-[20px] p-9 shadow-[0_20px_40px_-12px_rgba(0,99,225,0.14)]">
-          <h3 className="text-[22px] font-medium tracking-[-0.03em] mb-1.5 text-slate-900">
-            Creator Pro
-          </h3>
-          <p className="text-[14px] text-slate-500 mb-6">
-            Everything included for multi-platform creators.
-          </p>
-
-          <div className="flex items-baseline gap-2 mb-2">
-            <span className="text-[48px] font-medium tracking-[-0.04em] leading-none text-slate-900">
-              $29
-            </span>
-            <span className="text-[14px] text-slate-500">
-              / month (or $24/mo billed yearly)
-            </span>
-          </div>
-
-          <span className="inline-block text-[12px] font-medium text-green-700 bg-green-100 px-[10px] py-1 rounded-[6px] mb-6">
-            14-day free trial included
-          </span>
-
-          <ul className="flex flex-col gap-3 mb-7 list-none">
-            <li className="flex items-center gap-[10px] text-[14px] text-slate-700">
-              <Check size={15} className="text-green-600 shrink-0" />
-              <span>YouTube, Instagram &amp; Facebook read-only sync</span>
-            </li>
-            <li className="flex items-center gap-[10px] text-[14px] text-slate-700">
-              <Check size={15} className="text-green-600 shrink-0" />
-              <span>Custom &amp; AI-suggested Identity Pills</span>
-            </li>
-            <li className="flex items-center gap-[10px] text-[14px] text-slate-700">
-              <Check size={15} className="text-green-600 shrink-0" />
-              <span>Bounded AI OKR suggestions per platform</span>
-            </li>
-            <li className="flex items-center gap-[10px] text-[14px] text-slate-700">
-              <Check size={15} className="text-green-600 shrink-0" />
-              <span>Weekly plain-language performance digest</span>
-            </li>
-          </ul>
-
-          <a href="#pricing" className={`w-full ${CTA_CLASS}`}>
-            Start 14-day free trial
-          </a>
+        <div className="relative z-10 max-w-[1120px] mx-auto">
+          <CoxistPricing />
         </div>
       </section>
 
@@ -236,50 +197,7 @@ export default function HomePage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="border border-slate-200 rounded-[14px] p-6 bg-white">
-            <h4 className="text-[18px] font-medium tracking-[-0.025em] mb-2 text-slate-900">
-              Can CoxistAi publish or edit my posts?
-            </h4>
-            <p className="text-[14px] leading-[1.6] text-slate-500">
-              No. Integrations strictly request read-only OAuth permissions.
-              Tokens are encrypted at rest and immediately revoked when you
-              disconnect a channel.
-            </p>
-          </div>
-
-          <div className="border border-slate-200 rounded-[14px] p-6 bg-white">
-            <h4 className="text-[18px] font-medium tracking-[-0.025em] mb-2 text-slate-900">
-              How do you prevent hallucinated AI targets?
-            </h4>
-            <p className="text-[14px] leading-[1.6] text-slate-500">
-              Our backend computes your 28-to-90 day baseline and allowed target
-              range in code. The model proposes OKRs strictly inside those
-              bounds.
-            </p>
-          </div>
-
-          <div className="border border-slate-200 rounded-[14px] p-6 bg-white">
-            <h4 className="text-[18px] font-medium tracking-[-0.025em] mb-2 text-slate-900">
-              What are Identity Pills?
-            </h4>
-            <p className="text-[14px] leading-[1.6] text-slate-500">
-              Optional platform-specific tags (like #storytelling on YouTube vs
-              #lifestyle on Instagram) so your goals and summaries reflect what
-              each channel is for.
-            </p>
-          </div>
-
-          <div className="border border-slate-200 rounded-[14px] p-6 bg-white">
-            <h4 className="text-[18px] font-medium tracking-[-0.025em] mb-2 text-slate-900">
-              What happens after the 14-day trial?
-            </h4>
-            <p className="text-[14px] leading-[1.6] text-slate-500">
-              If you do not subscribe, the dashboard locks. Connected accounts
-              and stored metrics are kept for 30 days, then deleted.
-            </p>
-          </div>
-        </div>
+        <CoxistFaq />
       </section>
 
       {/* Footer */}

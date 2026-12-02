@@ -146,19 +146,23 @@ export function CoxistHero() {
   const [manualTab, setManualTab] = useState<number | null>(null)
   const [manualAccepted, setManualAccepted] = useState<boolean | null>(null)
   const [period, setPeriod] = useState<'7d' | '28d' | '90d'>('28d')
+  const [activePill, setActivePill] = useState<string>('#storytelling')
   const [hoverPoint, setHoverPoint] = useState<number | null>(null)
+
+  const periodFactor = period === '7d' ? 0.28 : period === '90d' ? 2.9 : 1
 
   return (
     <Stage
-      width={940}
-      height={472}
-      compact={{ below: 640, width: 358, height: 460 }}
+      width={1060}
+      height={520}
+      compact={{ below: 640, width: 358, height: 470 }}
       initial={initial}
       poster={POSTER}
       script={script}
       theme="dark"
+      unframed
       cursor={{ at: REST, ripple: true }}
-      className="look-coxist [&_.ss-stage]:bg-[#141418] [&_.ss-stage]:border [&_.ss-stage]:border-zinc-800/90 [&_.ss-stage]:rounded-[22px] [&_.ss-stage]:overflow-hidden [&_.ss-stage]:shadow-[0_24px_64px_-16px_rgba(0,0,0,0.45)]"
+      className="look-coxist [&_.ss-stage]:bg-transparent [&_.ss-stage]:border-0 [&_.ss-stage]:shadow-none [&_.ss-stage]:overflow-visible"
     >
       {(s, _rect, layout: Layout) => {
         const compact = layout === 'compact'
@@ -166,12 +170,36 @@ export function CoxistHero() {
         const isAccepted = manualAccepted ?? s.accepted
         const ch = CHANNEL_DATA[activeTab] ?? CHANNEL_DATA[0]!
 
+        const scaleMetric = (val: string) => {
+          if (period === '28d') return val
+          const num = parseFloat(val)
+          if (Number.isNaN(num)) return val
+          const suffix = val.replace(/[0-9.]/g, '')
+          const scaled = num * periodFactor
+          if (suffix === 'k' && scaled >= 1000) {
+            return `${(scaled / 1000).toFixed(2)}M`
+          }
+          return `${scaled >= 100 ? Math.round(scaled) : scaled.toFixed(1)}${suffix}`
+        }
+
+        const displayReach = scaleMetric(ch.reach)
+        const displayGrowth = ch.growth
+        const displayEng = ch.eng
+
         // Interactive SVG chart geometry
         const chartW = compact ? 136 : 196
         const chartH = 40
         const coords = ch.chart.map((v, i) => ({
           x: 4 + (i / (ch.chart.length - 1)) * (chartW - 8),
-          y: 6 + (1 - v / 100) * (chartH - 12),
+          y:
+            6 +
+            (1 -
+              Math.min(
+                98,
+                Math.max(8, v * (period === '7d' ? 0.85 : period === '90d' ? 1.08 : 1)),
+              ) /
+                100) *
+              (chartH - 12),
         }))
         const linePath = buildSmoothPath(coords)
         const areaPath = `${linePath} L ${coords[coords.length - 1]!.x} ${chartH} L ${coords[0]!.x} ${chartH} Z`
@@ -261,15 +289,15 @@ export function CoxistHero() {
             <Window
               title="Creator Overview"
               sidebar={compact ? undefined : sidebar}
-              sidebarWidth={172}
+              sidebarWidth={184}
               toolbar={toolbar}
-              className="!border !border-zinc-700/70 !shadow-[0_28px_60px_-14px_rgba(0,0,0,0.7)]"
+              className="!border !border-zinc-700/70 !shadow-[0_28px_60px_-14px_rgba(0,0,0,0.42)]"
               style={{
                 position: 'absolute',
-                left: compact ? 14 : 32,
-                top: compact ? 14 : 28,
-                width: compact ? 330 : 816,
-                height: compact ? 336 : 476,
+                left: compact ? 8 : 12,
+                top: compact ? 8 : 12,
+                width: compact ? 342 : 980,
+                height: compact ? 350 : 484,
               }}
             >
               <div className="px-4 py-3 flex flex-col gap-3">
@@ -305,14 +333,27 @@ export function CoxistHero() {
                   {!compact && (
                     <div className="flex items-center gap-1.5">
                       <Tag size={11} className="text-zinc-500" />
-                      {ch.pills.slice(0, 2).map((pill) => (
-                        <span
-                          key={pill}
-                          className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-violet-500/15 text-violet-300 border border-violet-400/30"
-                        >
-                          {pill}
-                        </span>
-                      ))}
+                      {ch.pills.slice(0, 2).map((pill) => {
+                        const selected = activePill === pill
+                        return (
+                          <span
+                            key={pill}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => setActivePill(pill)}
+                            onKeyDown={(e) =>
+                              (e.key === 'Enter' || e.key === ' ') && setActivePill(pill)
+                            }
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors cursor-pointer select-none ${
+                              selected
+                                ? 'bg-violet-500/25 text-violet-200 border-violet-400/50'
+                                : 'bg-violet-500/10 text-violet-300 border-violet-400/25 hover:bg-violet-500/20'
+                            }`}
+                          >
+                            {pill}
+                          </span>
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -323,14 +364,14 @@ export function CoxistHero() {
                   <div className="rounded-[10px] bg-zinc-900/75 border border-zinc-800/90 p-3 flex flex-col justify-between">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-[11px] font-medium text-zinc-400">
-                        Combined reach
+                        Combined reach ({period})
                       </span>
                       <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
                         {ch.reachDelta}
                       </span>
                     </div>
                     <div className="text-[22px] font-medium text-white tracking-[-0.03em] leading-tight mb-1">
-                      <Roll>{ch.reach}</Roll>
+                      <Roll>{displayReach}</Roll>
                     </div>
                     <svg
                       viewBox={`0 0 ${chartW} ${chartH}`}
@@ -377,7 +418,7 @@ export function CoxistHero() {
                       Audience growth
                     </span>
                     <div className="text-[22px] font-medium text-white tracking-[-0.03em] my-1">
-                      <Roll>{ch.growth}</Roll>
+                      <Roll>{displayGrowth}</Roll>
                     </div>
                     <span className="self-start px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-400/30">
                       {ch.growthDelta} net
@@ -391,7 +432,7 @@ export function CoxistHero() {
                         Engagement rate
                       </span>
                       <div className="text-[22px] font-medium text-white tracking-[-0.03em] my-1">
-                        <Roll>{ch.eng}</Roll>
+                        <Roll>{displayEng}</Roll>
                       </div>
                       <span className="self-start px-2 py-0.5 rounded-full text-[10px] font-medium bg-pink-500/15 text-pink-300 border border-pink-400/30">
                         {ch.engDelta} vs prior
@@ -462,12 +503,12 @@ export function CoxistHero() {
 
             {/* Satellite Card: Grounded AI OKR Engine (straddling right edge) */}
             <div
-              className="z-10 rounded-[14px] bg-[#242429] border border-zinc-700/90 p-4 flex flex-col gap-3 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.75)]"
+              className="z-10 rounded-[14px] bg-[#242429] border border-zinc-700/90 p-4 flex flex-col gap-3 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.65)]"
               style={{
                 position: 'absolute',
-                right: compact ? 14 : 24,
-                bottom: compact ? 14 : 32,
-                width: compact ? 330 : 284,
+                right: compact ? 8 : 12,
+                bottom: compact ? 8 : 16,
+                width: compact ? 342 : 292,
               }}
             >
               <div className="flex items-center justify-between">

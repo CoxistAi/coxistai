@@ -602,8 +602,11 @@ const CHANNEL_PILLS = [
 function IdentityPillsTile() {
   const [channelIdx, setChannelIdx] = useState(0)
   const [selectedPill, setSelectedPill] = useState('#storytelling')
+  const [customAdded, setCustomAdded] = useState(false)
 
-  const pills = CHANNEL_PILLS[channelIdx] ?? CHANNEL_PILLS[0]!
+  const basePills = CHANNEL_PILLS[channelIdx] ?? CHANNEL_PILLS[0]!
+  const extraPill = channelIdx === 0 ? '#tutorials' : '#daily-vlogs'
+  const pills = customAdded ? [...basePills, extraPill] : basePills
 
   return (
     <section
@@ -680,12 +683,19 @@ function IdentityPillsTile() {
           })}
         </div>
 
-        <div className="flex items-center justify-between px-2.5 py-1.5 rounded-[8px] border border-dashed border-zinc-700 bg-zinc-900/60 text-[11px] text-zinc-400">
-          <span>+ Add custom pill...</span>
+        <button
+          type="button"
+          onClick={() => {
+            setCustomAdded((v) => !v)
+            if (!customAdded) setSelectedPill(extraPill)
+          }}
+          className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-[8px] border border-dashed border-zinc-700 bg-zinc-900/60 text-[11px] text-zinc-400 hover:border-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer"
+        >
+          <span>{customAdded ? `✓ Added ${extraPill}` : `+ Add ${extraPill}...`}</span>
           <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-800 text-zinc-300 border border-zinc-700">
-            1–5 max
+            {pills.length}/5 pills
           </span>
-        </div>
+        </button>
       </div>
     </section>
   )

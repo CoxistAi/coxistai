@@ -61,24 +61,16 @@
   z-index: -10;
   box-sizing: border-box;
   border-radius: inherit;
-  border: 1px solid transparent;
-  background-origin: border-box;
-  background-clip: padding-box, padding-box, border-box, border-box;
+  border: 0;
   background-image:
     linear-gradient(rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 50%),
-    linear-gradient(var(--surface-top), var(--surface-bottom)),
-    linear-gradient(
-      color(srgb 0.466667 0.647059 1),
-      color(srgb 0.288235 0.488235 0.919608),
-      color(srgb 0.109804 0.329412 0.839216)
-    ),
-    linear-gradient(#3f80ff, color(srgb 0.156863 0.403922 0.94902));
+    linear-gradient(var(--surface-top), var(--surface-bottom));
   box-shadow:
     #1a4bc2 0px 0px 0px 1px,
-    color(srgb 0.0313726 0.12549 0.431373 / 0.180392) 0px -3px 6px -3px inset,
+    inset 0px 1px 0px 0px rgba(255, 255, 255, 0.34),
+    color(srgb 0.0313726 0.12549 0.431373 / 0.22) 0px -3px 6px -3px inset,
     color(srgb 0.0627451 0.211765 0.627451 / 0.121569) 0px 1px 1px 0px,
-    color(srgb 0.0627451 0.211765 0.627451 / 0.160784) 0px 2px 4px 0px,
-    color(srgb 0 0 0 / 0) 0px 8px 20px -8px;
+    color(srgb 0.0627451 0.211765 0.627451 / 0.160784) 0px 2px 4px 0px;
   transition:
     scale 0.15s ease-out,
     --surface-top 0.15s var(--surface-ease),
@@ -131,14 +123,11 @@
   z-index: -10;
   box-sizing: border-box;
   border-radius: inherit;
-  border: 1px solid transparent;
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  background-image:
-    linear-gradient(180deg, #ffffff 0%, #f4f4f5 100%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(228, 228, 231, 0.9) 100%);
+  border: 0;
+  background-image: linear-gradient(180deg, #ffffff 0%, #f4f4f5 100%);
   box-shadow:
-    rgba(24, 24, 27, 0.12) 0px 0px 0px 1px,
+    rgba(24, 24, 27, 0.14) 0px 0px 0px 1px,
+    inset 0px 1px 0px 0px rgba(255, 255, 255, 0.9),
     rgba(24, 24, 27, 0.06) 0px -3px 6px -3px inset,
     rgba(24, 24, 27, 0.06) 0px 1px 2px 0px;
   transition: scale 0.15s ease-out, filter 0.15s var(--surface-ease);
