@@ -1,20 +1,26 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Check, X } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { CoxistHero } from "../components/CoxistHero";
 import { CoxistBento } from "../components/CoxistBento";
+import { CoxistComparison } from "../components/CoxistComparison";
 import { PixelGrid } from "../components/PixelGrid";
 import { LiquidMetalButton } from "../components/ui/liquid-metal-button";
+import { Agentation } from "agentation";
 
-const CTA_CLASS =
-  "inline-flex items-center justify-center gap-2 px-[12px] py-[10px] text-[16px] font-medium tracking-[-0.01em] text-white rounded-[10px] border border-[#5a84bd] bg-gradient-to-b from-[#2b86ff] to-[#004eb8] shadow-[inset_0_1px_0_rgba(255,255,255,0.36),inset_0_-1px_0_rgba(0,24,68,0.42),0_6px_18px_rgba(0,99,225,0.32),0_1px_3px_rgba(0,24,68,0.14)] transition-all duration-150 hover:brightness-105 hover:-translate-y-px";
 
-const NAV_CTA_CLASS =
-  "inline-flex items-center justify-center gap-1.5 px-[12px] py-[10px] text-[14px] font-medium text-white rounded-[8px] border border-[#5a84bd] bg-gradient-to-b from-[#2b86ff] to-[#004eb8] shadow-[inset_0_1px_0_rgba(255,255,255,0.36),inset_0_-1px_0_rgba(0,24,68,0.42),0_3px_10px_rgba(0,99,225,0.28),0_1px_2px_rgba(0,24,68,0.14)] transition-all duration-150 hover:brightness-105 hover:-translate-y-px";
+const CTA_CLASS = "t-surface-primary h-10 px-[16px]";
+
+const NAV_CTA_CLASS = "t-surface-primary h-8 px-[14px]";
+
+const SECONDARY_BTN_CLASS = "t-surface-secondary h-10 px-[14px]";
+
+const NAV_SECONDARY_CLASS = "t-surface-secondary h-8 px-[12px]";
 
 export default function HomePage() {
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#0f172a]">
+       {process.env.NODE_ENV === "development" && <Agentation />}
       {/* Navigation */}
       <nav className="sticky top-0 z-50 bg-white/88 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-[1120px] mx-auto px-6 py-[14px] flex items-center justify-between">
@@ -22,11 +28,11 @@ export default function HomePage() {
             <img
               src="/svglogo.svg"
               alt="CoxistAi"
-              width={28}
-              height={28}
+              width={24}
+              height={24}
               className="h-7 w-7"
             />
-            <img src="/textlogo.svg" alt="CoxistAi" className="h-6 w-auto" />
+            <img src="/textlogo.svg" alt="CoxistAi" className="h-5 w-auto" />
           </Link>
 
           <div className="hidden md:flex items-center gap-7">
@@ -57,10 +63,7 @@ export default function HomePage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <a
-              href="#pricing"
-              className="inline-flex items-center justify-center p-[10px] text-[14px] font-medium text-slate-600 rounded-[8px] hover:text-slate-900 hover:bg-slate-100 transition-colors"
-            >
+            <a href="#pricing" className={NAV_SECONDARY_CLASS}>
               Sign in
             </a>
             <a href="#pricing" className={NAV_CTA_CLASS}>
@@ -102,10 +105,7 @@ export default function HomePage() {
               <span>Start 14-day free trial</span>
               <ArrowRight size={16} strokeWidth={2} />
             </a>
-            <a
-              href="#features"
-              className="inline-flex items-center justify-center gap-2 px-[12px] py-[10px] text-[16px] font-medium tracking-[-0.01em] text-slate-700 bg-white border border-slate-300 rounded-[10px] hover:bg-slate-50 transition-colors"
-            >
+            <a href="#features" className={SECONDARY_BTN_CLASS}>
               Explore features
             </a>
           </div>
@@ -137,7 +137,7 @@ export default function HomePage() {
         <CoxistBento />
       </section>
 
-      {/* Comparison Matrix */}
+      {/* Comparison Showcase */}
       <section
         id="comparison"
         className="max-w-[1120px] mx-auto px-6 pt-4 pb-[72px] w-full"
@@ -149,103 +149,13 @@ export default function HomePage() {
           <h2 className="text-[28px] md:text-[38px] font-medium tracking-[-0.035em] leading-[1.12] mb-[14px] text-slate-900">
             Why creators leave native tabs behind
           </h2>
+          <p className="text-[16px] leading-[1.6] text-slate-500">
+            Select a capability below to compare fragmented native analytics
+            against CoxistAi.
+          </p>
         </div>
 
-        <div className="border border-slate-200 rounded-[16px] overflow-x-auto bg-white">
-          <table className="w-full border-collapse text-left min-w-[600px]">
-            <thead>
-              <tr>
-                <th className="py-4 px-6 text-[14px] font-medium tracking-[-0.015em] text-slate-600 bg-slate-50 border-b border-slate-200">
-                  Capability
-                </th>
-                <th className="py-4 px-6 text-[14px] font-medium tracking-[-0.015em] text-slate-600 bg-slate-50 border-b border-slate-200">
-                  Native Platform Dashboards
-                </th>
-                <th className="py-4 px-6 text-[14px] font-medium tracking-[-0.015em] text-[#0063e1] bg-[#eef5ff] border-b border-slate-200">
-                  CoxistAi
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              <tr>
-                <td className="py-4 px-6 text-[14px] text-slate-600">
-                  <strong className="font-medium text-slate-900 tracking-[-0.01em]">
-                    Cross-platform view
-                  </strong>
-                </td>
-                <td className="py-4 px-6 text-[14px] text-slate-600">
-                  <span className="inline-flex items-center gap-2">
-                    <X size={15} className="text-red-500 shrink-0" />
-                    Three separate logins and date ranges
-                  </span>
-                </td>
-                <td className="py-4 px-6 text-[14px] font-medium text-slate-900 bg-[#fbfdff]">
-                  <span className="inline-flex items-center gap-2">
-                    <Check size={15} className="text-green-600 shrink-0" />
-                    Unified YouTube, Instagram, and Facebook tabs
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td className="py-4 px-6 text-[14px] text-slate-600">
-                  <strong className="font-medium text-slate-900 tracking-[-0.01em]">
-                    Channel identity
-                  </strong>
-                </td>
-                <td className="py-4 px-6 text-[14px] text-slate-600">
-                  <span className="inline-flex items-center gap-2">
-                    <X size={15} className="text-red-500 shrink-0" />
-                    No context on how each channel differs
-                  </span>
-                </td>
-                <td className="py-4 px-6 text-[14px] font-medium text-slate-900 bg-[#fbfdff]">
-                  <span className="inline-flex items-center gap-2">
-                    <Check size={15} className="text-green-600 shrink-0" />
-                    Identity Pills per connected platform
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td className="py-4 px-6 text-[14px] text-slate-600">
-                  <strong className="font-medium text-slate-900 tracking-[-0.01em]">
-                    AI goal setting
-                  </strong>
-                </td>
-                <td className="py-4 px-6 text-[14px] text-slate-600">
-                  <span className="inline-flex items-center gap-2">
-                    <X size={15} className="text-red-500 shrink-0" />
-                    No target guidance or next-step OKRs
-                  </span>
-                </td>
-                <td className="py-4 px-6 text-[14px] font-medium text-slate-900 bg-[#fbfdff]">
-                  <span className="inline-flex items-center gap-2">
-                    <Check size={15} className="text-green-600 shrink-0" />
-                    Trend-bounded OKRs inside computed envelopes
-                  </span>
-                </td>
-              </tr>
-              <tr>
-                <td className="py-4 px-6 text-[14px] text-slate-600">
-                  <strong className="font-medium text-slate-900 tracking-[-0.01em]">
-                    Weekly review
-                  </strong>
-                </td>
-                <td className="py-4 px-6 text-[14px] text-slate-600">
-                  <span className="inline-flex items-center gap-2">
-                    <X size={15} className="text-red-500 shrink-0" />
-                    Raw charts without plain-language context
-                  </span>
-                </td>
-                <td className="py-4 px-6 text-[14px] font-medium text-slate-900 bg-[#fbfdff]">
-                  <span className="inline-flex items-center gap-2">
-                    <Check size={15} className="text-green-600 shrink-0" />
-                    Weekly summary of what changed and what to watch
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <CoxistComparison />
       </section>
 
       {/* Pricing */}

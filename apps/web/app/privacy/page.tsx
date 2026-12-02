@@ -8,8 +8,7 @@ export const metadata: Metadata = {
     'How CoxistAi collects, encrypts, caches, and deletes your creator analytics and OAuth tokens.',
 }
 
-const NAV_CTA_CLASS =
-  'inline-flex items-center justify-center gap-1.5 p-[10px] text-[14px] font-medium text-white rounded-[8px] border border-[#5a84bd] bg-gradient-to-b from-[#2b86ff] to-[#004eb8] shadow-[inset_0_1px_0_rgba(255,255,255,0.36),inset_0_-1px_0_rgba(0,24,68,0.42),0_3px_10px_rgba(0,99,225,0.28),0_1px_2px_rgba(0,24,68,0.14)] transition-all duration-150 hover:brightness-105 hover:-translate-y-px'
+const NAV_CTA_CLASS = 't-surface-primary h-8 px-[14px]'
 
 export default function PrivacyPage() {
   return (

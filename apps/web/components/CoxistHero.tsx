@@ -1,23 +1,25 @@
 'use client'
 
-import React from 'react'
-import { LayoutDashboard, PlaySquare, Camera, Target, BarChart3 } from 'lucide-react'
+import React, { useState } from 'react'
+import {
+  Camera,
+  Check,
+  FileText,
+  Globe,
+  LayoutDashboard,
+  Play,
+  Tag,
+  Target,
+  TrendingUp,
+} from 'lucide-react'
 import {
   Stage,
   Window,
-  Bar,
-  Text,
   Row,
-  Card,
-  Badge,
-  Button,
-  Chip,
-  Tabs,
-  Avatar,
-  Chart,
-  Roll,
+  Text,
   Meter,
-  Icon,
+  Roll,
+  Avatar,
   type Act,
   type Layout,
 } from './stageshow'
@@ -39,238 +41,491 @@ const POSTER: HeroState = {
 }
 
 const REST = {
-  wide: { x: 460, y: 270 },
+  wide: { x: 470, y: 270 },
   compact: { x: 260, y: 310 },
 }
 
-const ALL_CHART = [24, 30, 28, 38, 36, 48, 56, 52, 68, 74, 71, 88]
-const YT_CHART = [16, 20, 18, 25, 24, 34, 40, 36, 48, 55, 53, 66]
+const CHANNEL_DATA = [
+  {
+    name: 'All channels',
+    reach: '1.28M',
+    reachDelta: '+18.4%',
+    growth: '184.2k',
+    growthDelta: '+4,120',
+    eng: '8.6%',
+    engDelta: '+1.2%',
+    chart: [24, 30, 28, 38, 36, 48, 56, 52, 68, 74, 71, 88],
+    pills: ['#storytelling', '#creator-growth', '#deep-dive'],
+  },
+  {
+    name: 'YouTube',
+    reach: '742k',
+    reachDelta: '+24.1%',
+    growth: '128.4k',
+    growthDelta: '+2,840',
+    eng: '9.1%',
+    engDelta: '+1.8%',
+    chart: [18, 22, 20, 29, 27, 38, 46, 44, 58, 66, 64, 82],
+    pills: ['#longform-essays', '#storytelling', '#tutorials'],
+  },
+  {
+    name: 'Instagram',
+    reach: '354k',
+    reachDelta: '+14.6%',
+    growth: '55.8k',
+    growthDelta: '+980',
+    eng: '9.4%',
+    engDelta: '+0.9%',
+    chart: [20, 24, 28, 26, 34, 39, 42, 48, 51, 56, 62, 70],
+    pills: ['#reels-hooks', '#behind-the-scenes', '#lifestyle'],
+  },
+  {
+    name: 'Facebook',
+    reach: '184k',
+    reachDelta: '+6.2%',
+    growth: '24.1k',
+    growthDelta: '+300',
+    eng: '6.4%',
+    engDelta: '+0.4%',
+    chart: [14, 16, 15, 19, 21, 22, 24, 23, 26, 28, 27, 32],
+    pills: ['#community-clips', '#highlights', '#updates'],
+  },
+] as const
+
+function buildSmoothPath(pts: { x: number; y: number }[]) {
+  if (!pts.length) return ''
+  let d = `M ${pts[0]!.x} ${pts[0]!.y}`
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] ?? pts[i]!
+    const p1 = pts[i]!
+    const p2 = pts[i + 1]!
+    const p3 = pts[i + 2] ?? p2
+    const cp1x = p1.x + (p2.x - p0.x) / 6
+    const cp1y = p1.y + (p2.y - p0.y) / 6
+    const cp2x = p2.x - (p3.x - p1.x) / 6
+    const cp2y = p2.y - (p3.y - p1.y) / 6
+    d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2.x} ${p2.y}`
+  }
+  return d
+}
 
 async function script(a: Act<HeroState>) {
   await a.wait(700)
 
+  // Beat 1: Switch to YouTube tab
   await a.move('tab-yt')
   await a.wait(300)
   await a.click()
   await a.set({ tabIndex: 1 })
-  await a.wait(900)
+  await a.wait(950)
 
+  // Beat 2: Return to All channels
   await a.move('tab-all')
   await a.wait(280)
   await a.click()
   await a.set({ tabIndex: 0 })
   await a.wait(650)
 
+  // Beat 3: Accept the bounded AI OKR on the satellite card
   await a.move('accept-okr')
   await a.wait(350)
   await a.click()
   await a.set({ accepted: true })
-  await a.wait(900)
+  await a.wait(950)
 
+  // Beat 4: Rest cursor on open canvas and hold payoff
   await a.move('rest')
-  await a.wait(2200)
+  await a.wait(2400)
 
+  // Beat 5: Clean reset
   await a.set({ ...initial })
   await a.wait(450)
 }
 
 export function CoxistHero() {
+  const [manualTab, setManualTab] = useState<number | null>(null)
+  const [manualAccepted, setManualAccepted] = useState<boolean | null>(null)
+  const [period, setPeriod] = useState<'7d' | '28d' | '90d'>('28d')
+  const [hoverPoint, setHoverPoint] = useState<number | null>(null)
+
   return (
     <Stage
-      width={920}
-      height={460}
-      compact={{ below: 640, width: 358, height: 440 }}
+      width={940}
+      height={472}
+      compact={{ below: 640, width: 358, height: 460 }}
       initial={initial}
       poster={POSTER}
       script={script}
-      greys="cool"
+      theme="dark"
       cursor={{ at: REST, ripple: true }}
-      className="look-coxist [&_.ss-stage]:bg-[var(--ss-well)] [&_.ss-stage]:rounded-[14px] [&_.ss-stage]:overflow-hidden"
+      className="look-coxist [&_.ss-stage]:bg-[#141418] [&_.ss-stage]:border [&_.ss-stage]:border-zinc-800/90 [&_.ss-stage]:rounded-[22px] [&_.ss-stage]:overflow-hidden [&_.ss-stage]:shadow-[0_24px_64px_-16px_rgba(0,0,0,0.45)]"
     >
       {(s, _rect, layout: Layout) => {
         const compact = layout === 'compact'
+        const activeTab = manualTab ?? s.tabIndex
+        const isAccepted = manualAccepted ?? s.accepted
+        const ch = CHANNEL_DATA[activeTab] ?? CHANNEL_DATA[0]!
+
+        // Interactive SVG chart geometry
+        const chartW = compact ? 136 : 196
+        const chartH = 40
+        const coords = ch.chart.map((v, i) => ({
+          x: 4 + (i / (ch.chart.length - 1)) * (chartW - 8),
+          y: 6 + (1 - v / 100) * (chartH - 12),
+        }))
+        const linePath = buildSmoothPath(coords)
+        const areaPath = `${linePath} L ${coords[coords.length - 1]!.x} ${chartH} L ${coords[0]!.x} ${chartH} Z`
+        const activePtIdx = hoverPoint ?? coords.length - 1
+        const activeCoord = coords[activePtIdx] ?? coords[coords.length - 1]!
 
         const sidebar = (
-          <div className="flex flex-col h-full px-[10px] pb-[14px]">
-            <div className="flex items-center gap-2 px-[6px] pt-1 pb-[14px]">
-              <img src="/svglogo.svg" alt="" width={18} height={18} />
-              <span className="text-[14px] font-medium text-[var(--ss-text-strong)] tracking-[-0.025em]">
-                CoxistAi
+          <div className="flex flex-col h-full px-3 pb-3.5">
+            <div className="flex items-center justify-between px-1.5 pt-1 pb-4">
+              <div className="flex items-center gap-2">
+                <img src="/svglogo.svg" alt="" width={18} height={18} className="invert" />
+                <span className="text-[14px] font-medium text-white tracking-[-0.025em]">
+                  CoxistAi
+                </span>
+              </div>
+              <span className="px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                PRO
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-2 h-[var(--ss-row)] px-2 rounded-[var(--ss-radius-sm)] text-[12px] font-medium bg-[var(--ss-ink-2)] text-[var(--ss-text-strong)]">
-                <LayoutDashboard size={14} strokeWidth={1.75} />
-                <span>Overview</span>
-              </div>
-              <div className="flex items-center gap-2 h-[var(--ss-row)] px-2 rounded-[var(--ss-radius-sm)] text-[12px] font-medium text-[var(--ss-text)]">
-                <PlaySquare size={14} strokeWidth={1.75} />
-                <span>YouTube</span>
-              </div>
-              <div className="flex items-center gap-2 h-[var(--ss-row)] px-2 rounded-[var(--ss-radius-sm)] text-[12px] font-medium text-[var(--ss-text)]">
-                <Camera size={14} strokeWidth={1.75} />
-                <span>Instagram</span>
-              </div>
-              <div className="flex items-center gap-2 h-[var(--ss-row)] px-2 rounded-[var(--ss-radius-sm)] text-[12px] font-medium text-[var(--ss-text)]">
-                <Target size={14} strokeWidth={1.75} />
-                <span>OKRs</span>
-              </div>
-              <div className="flex items-center gap-2 h-[var(--ss-row)] px-2 rounded-[var(--ss-radius-sm)] text-[12px] font-medium text-[var(--ss-icon-faint)]">
-                <BarChart3 size={14} strokeWidth={1.75} />
-                <Bar w={52} h={6} tone={3} />
-              </div>
+            <div className="flex flex-col gap-1">
+              {[
+                { icon: LayoutDashboard, label: 'Overview', tab: 0 },
+                { icon: Play, label: 'YouTube', tab: 1 },
+                { icon: Camera, label: 'Instagram', tab: 2 },
+                { icon: Globe, label: 'Facebook', tab: 3 },
+                { icon: Target, label: 'OKRs', tab: null },
+                { icon: FileText, label: 'Weekly Brief', tab: null },
+              ].map(({ icon: NavIcon, label, tab }) => {
+                const isActive = tab !== null && activeTab === tab
+                return (
+                  <span
+                    key={label}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => tab !== null && setManualTab(tab)}
+                    onKeyDown={(e) =>
+                      (e.key === 'Enter' || e.key === ' ') && tab !== null && setManualTab(tab)
+                    }
+                    className={`flex items-center gap-2 h-7 px-2 rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer select-none ${
+                      isActive
+                        ? 'bg-white/10 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04]'
+                    }`}
+                  >
+                    <NavIcon size={13} strokeWidth={1.75} />
+                    <span>{label}</span>
+                  </span>
+                )
+              })}
             </div>
 
-            <div className="mt-auto flex items-center gap-2 px-[6px]">
-              <Avatar name="Maya Lin" size={22} />
-              <Bar w={64} h={6} tone={2} />
+            <div className="mt-auto pt-3 border-t border-zinc-800/80 flex items-center gap-2 px-1">
+              <Avatar name="Maya Lin" size={24} />
+              <div className="flex flex-col leading-tight">
+                <span className="text-[11px] font-medium text-zinc-200">Maya Lin</span>
+                <span className="text-[10px] text-zinc-500">14-day trial</span>
+              </div>
             </div>
+          </div>
+        )
+
+        const toolbar = (
+          <div className="flex items-center gap-1.5">
+            {(['7d', '28d', '90d'] as const).map((p) => (
+              <span
+                key={p}
+                role="button"
+                tabIndex={0}
+                onClick={() => setPeriod(p)}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setPeriod(p)}
+                className={`inline-flex items-center px-2 py-0.5 rounded-[6px] text-[11px] font-medium border transition-colors cursor-pointer select-none ${
+                  period === p
+                    ? 'bg-sky-500/20 text-sky-300 border-sky-400/40'
+                    : 'bg-zinc-800/90 text-zinc-400 border-zinc-700 hover:text-zinc-200'
+                }`}
+              >
+                {p}
+              </span>
+            ))}
           </div>
         )
 
         return (
           <>
+            {/* Main Dark App Window */}
             <Window
-              title="Overview"
+              title="Creator Overview"
               sidebar={compact ? undefined : sidebar}
-              sidebarWidth={164}
-              className="shadow-[var(--ss-shadow-hero)]"
+              sidebarWidth={172}
+              toolbar={toolbar}
+              className="!border !border-zinc-700/70 !shadow-[0_28px_60px_-14px_rgba(0,0,0,0.7)]"
               style={{
                 position: 'absolute',
                 left: compact ? 14 : 32,
-                top: compact ? 14 : 32,
-                width: compact ? 330 : 810,
-                height: compact ? 320 : 470,
+                top: compact ? 14 : 28,
+                width: compact ? 330 : 816,
+                height: compact ? 336 : 476,
               }}
-              toolbar={<Badge tone="neutral">Last 28 days</Badge>}
             >
-              <div className="px-4 py-3 flex flex-col gap-[14px]">
-                <div className="flex items-center justify-between gap-3 border-b border-[var(--ss-line)] pb-2">
-                  <Tabs
-                    value={s.tabIndex}
-                    items={[
-                      <span key="all">All channels</span>,
-                      <span key="yt">YouTube</span>,
-                      ...(!compact ? [<span key="ig">Instagram</span>] : []),
-                    ]}
-                    targets={['tab-all', 'tab-yt', 'tab-ig']}
-                  />
+              <div className="px-4 py-3 flex flex-col gap-3">
+                {/* Interactive Channel Tabs + Identity Pills */}
+                <div className="flex items-center justify-between gap-2 border-b border-zinc-800 pb-2.5">
+                  <div className="flex items-center gap-1 bg-zinc-900/90 p-0.5 rounded-[8px] border border-zinc-800">
+                    {CHANNEL_DATA.slice(0, compact ? 2 : 4).map((item, idx) => {
+                      const targetName =
+                        idx === 0 ? 'tab-all' : idx === 1 ? 'tab-yt' : undefined
+                      const active = activeTab === idx
+                      return (
+                        <span
+                          key={item.name}
+                          role="button"
+                          tabIndex={0}
+                          data-target={targetName}
+                          onClick={() => setManualTab(idx)}
+                          onKeyDown={(e) =>
+                            (e.key === 'Enter' || e.key === ' ') && setManualTab(idx)
+                          }
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[11px] font-medium transition-all cursor-pointer select-none ${
+                            active
+                              ? 'bg-zinc-700/90 text-white shadow-xs'
+                              : 'text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {item.name}
+                        </span>
+                      )
+                    })}
+                  </div>
+
                   {!compact && (
                     <div className="flex items-center gap-1.5">
-                      <Chip>#storytelling</Chip>
-                      <Chip>#creator-growth</Chip>
+                      <Tag size={11} className="text-zinc-500" />
+                      {ch.pills.slice(0, 2).map((pill) => (
+                        <span
+                          key={pill}
+                          className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-violet-500/15 text-violet-300 border border-violet-400/30"
+                        >
+                          {pill}
+                        </span>
+                      ))}
                     </div>
                   )}
                 </div>
 
-                <div className="grid grid-cols-[1.4fr_1fr] gap-4 py-1">
-                  <div className="flex flex-col gap-1">
-                    <div className="text-[12px] font-medium text-[var(--ss-text)]">
-                      Combined reach
-                    </div>
-                    <div className="flex items-baseline gap-2 text-[24px] font-medium text-[var(--ss-text-strong)] tracking-[-0.03em]">
-                      <Roll>{s.tabIndex === 1 ? '742k' : '1.28M'}</Roll>
-                      <span className="text-[12px] font-medium text-[var(--ss-success-text)]">
-                        +18.4%
+                {/* Metrics Grid with Interactive Multi-Color Sparkline */}
+                <div className={`grid ${compact ? 'grid-cols-2' : 'grid-cols-[1.5fr_1fr_1fr]'} gap-2.5`}>
+                  {/* Primary Reach + Interactive Chart */}
+                  <div className="rounded-[10px] bg-zinc-900/75 border border-zinc-800/90 p-3 flex flex-col justify-between">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-[11px] font-medium text-zinc-400">
+                        Combined reach
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                        {ch.reachDelta}
                       </span>
                     </div>
-                    <Chart
-                      data={s.tabIndex === 1 ? YT_CHART : ALL_CHART}
-                      width={compact ? 130 : 180}
-                      height={32}
-                      area
-                      dot
-                    />
+                    <div className="text-[22px] font-medium text-white tracking-[-0.03em] leading-tight mb-1">
+                      <Roll>{ch.reach}</Roll>
+                    </div>
+                    <svg
+                      viewBox={`0 0 ${chartW} ${chartH}`}
+                      className="w-full h-[38px] overflow-visible cursor-crosshair"
+                      onMouseMove={(e) => {
+                        const r = e.currentTarget.getBoundingClientRect()
+                        const rel = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width))
+                        setHoverPoint(Math.round(rel * (coords.length - 1)))
+                      }}
+                      onMouseLeave={() => setHoverPoint(null)}
+                    >
+                      <defs>
+                        <linearGradient id="hero-area-grad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.35" />
+                          <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+                        </linearGradient>
+                        <linearGradient id="hero-line-grad" x1="0" y1="0" x2="1" y2="0">
+                          <stop offset="0%" stopColor="#38bdf8" />
+                          <stop offset="100%" stopColor="#a78bfa" />
+                        </linearGradient>
+                      </defs>
+                      <path d={areaPath} fill="url(#hero-area-grad)" />
+                      <path
+                        d={linePath}
+                        fill="none"
+                        stroke="url(#hero-line-grad)"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                      <circle
+                        cx={activeCoord.x}
+                        cy={activeCoord.y}
+                        r="3.5"
+                        fill="#38bdf8"
+                        stroke="#ffffff"
+                        strokeWidth="1.5"
+                      />
+                    </svg>
                   </div>
 
-                  <div className="flex flex-col gap-1">
-                    <div className="text-[12px] font-medium text-[var(--ss-text)]">
+                  {/* Audience Growth */}
+                  <div className="rounded-[10px] bg-zinc-900/75 border border-zinc-800/90 p-3 flex flex-col justify-between">
+                    <span className="text-[11px] font-medium text-zinc-400">
                       Audience growth
+                    </span>
+                    <div className="text-[22px] font-medium text-white tracking-[-0.03em] my-1">
+                      <Roll>{ch.growth}</Roll>
                     </div>
-                    <div className="flex items-baseline gap-2 text-[24px] font-medium text-[var(--ss-text-strong)] tracking-[-0.03em]">
-                      <Roll>{s.tabIndex === 1 ? '128.4k' : '184.2k'}</Roll>
-                    </div>
-                    <Bar w={64} h={5} tone={2} />
+                    <span className="self-start px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                      {ch.growthDelta} net
+                    </span>
                   </div>
+
+                  {/* Engagement */}
+                  {!compact && (
+                    <div className="rounded-[10px] bg-zinc-900/75 border border-zinc-800/90 p-3 flex flex-col justify-between">
+                      <span className="text-[11px] font-medium text-zinc-400">
+                        Engagement rate
+                      </span>
+                      <div className="text-[22px] font-medium text-white tracking-[-0.03em] my-1">
+                        <Roll>{ch.eng}</Roll>
+                      </div>
+                      <span className="self-start px-2 py-0.5 rounded-full text-[10px] font-medium bg-pink-500/15 text-pink-300 border border-pink-400/30">
+                        {ch.engDelta} vs prior
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="flex flex-col border-t border-[var(--ss-line)] pt-1.5">
-                  <Row
-                    pad={10}
-                    lead={<span className="w-2 h-2 rounded-full inline-block bg-red-500" />}
-                    title={<Text>How I scaled to 100k without ads</Text>}
-                    subtitle={<Text>YouTube · 384k views · 94% retention</Text>}
-                    meta={<Text>+2.8k</Text>}
-                  />
-                  <Row
-                    pad={10}
-                    lead={<span className="w-2 h-2 rounded-full inline-block bg-pink-500" />}
-                    title={<Text>3 creator mistakes to stop in 2026</Text>}
-                    subtitle={<Text>Instagram · 212k plays · 18.2k shares</Text>}
-                    meta={<Text>+890</Text>}
-                  />
-                  <Row
-                    pad={10}
-                    lead={<Bar w={20} h={20} r={6} tone={2} />}
-                    title={<Bar w={160} h={6} tone={3} />}
-                    subtitle={<Bar w={110} h={5} tone={2} />}
-                    meta={<Bar w={32} h={6} tone={2} />}
-                  />
+                {/* Top Performing Content List */}
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between px-1 pb-1">
+                    <span className="text-[11px] font-medium uppercase tracking-[0.05em] text-zinc-400">
+                      Top Performing Content
+                    </span>
+                    <span className="text-[11px] text-zinc-500">Ranked by reach</span>
+                  </div>
+
+                  <div className="flex flex-col rounded-[10px] bg-zinc-900/50 border border-zinc-800/80 divide-y divide-zinc-800/70 overflow-hidden">
+                    <Row
+                      pad={10}
+                      lead={
+                        <span className="w-6 h-6 rounded-[6px] bg-red-500/15 border border-red-400/30 flex items-center justify-center text-red-300">
+                          <Play size={12} strokeWidth={1.8} />
+                        </span>
+                      }
+                      title={<Text>How I scaled to 100k without ads</Text>}
+                      subtitle={<Text>YouTube · 384k views · 94% retention</Text>}
+                      meta={
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                          +2.8k subs
+                        </span>
+                      }
+                    />
+                    <Row
+                      pad={10}
+                      lead={
+                        <span className="w-6 h-6 rounded-[6px] bg-pink-500/15 border border-pink-400/30 flex items-center justify-center text-pink-300">
+                          <Camera size={12} strokeWidth={1.8} />
+                        </span>
+                      }
+                      title={<Text>3 creator mistakes to stop in 2026</Text>}
+                      subtitle={<Text>Instagram Reel · 212k plays · 18.2k shares</Text>}
+                      meta={
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-400/30">
+                          +890
+                        </span>
+                      }
+                    />
+                    <Row
+                      pad={10}
+                      lead={
+                        <span className="w-6 h-6 rounded-[6px] bg-blue-500/15 border border-blue-400/30 flex items-center justify-center text-blue-300">
+                          <Globe size={12} strokeWidth={1.8} />
+                        </span>
+                      }
+                      title={<Text>Behind the scenes: studio workflow</Text>}
+                      subtitle={<Text>Facebook · 142k reach · 4.1k shares</Text>}
+                      meta={
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                          +410
+                        </span>
+                      }
+                    />
+                  </div>
                 </div>
               </div>
             </Window>
 
-            <Card
-              pad="medium"
-              gap={10}
-              className="!bg-[var(--ss-raised)] !shadow-[var(--ss-shadow-satellite)] border border-[var(--ss-line)] z-10"
+            {/* Satellite Card: Grounded AI OKR Engine (straddling right edge) */}
+            <div
+              className="z-10 rounded-[14px] bg-[#242429] border border-zinc-700/90 p-4 flex flex-col gap-3 shadow-[0_24px_48px_-12px_rgba(0,0,0,0.75)]"
               style={{
                 position: 'absolute',
                 right: compact ? 14 : 24,
-                bottom: compact ? 14 : 36,
-                width: compact ? 330 : 272,
+                bottom: compact ? 14 : 32,
+                width: compact ? 330 : 284,
               }}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-medium tracking-[0.06em] uppercase text-[var(--ss-accent-text)]">
-                  AI OKR
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-medium tracking-[0.06em] uppercase text-sky-300">
+                  <Target size={11} />
+                  <span>AI OKR Engine</span>
                 </span>
-                <Badge
-                  tone={s.accepted ? 'success' : 'warning'}
-                  icon={s.accepted ? <Icon name="check" size={11} /> : undefined}
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                    isAccepted
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                      : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                  }`}
                 >
-                  {s.accepted ? 'Accepted' : 'Suggested'}
-                </Badge>
+                  {isAccepted && <Check size={10} strokeWidth={2.5} />}
+                  {isAccepted ? 'Accepted' : 'Suggested'}
+                </span>
               </div>
 
-              <div className="text-[14px] font-medium tracking-[-0.025em] text-[var(--ss-text-strong)] leading-[1.3]">
+              <div className="text-[14px] font-medium tracking-[-0.025em] text-white leading-[1.3]">
                 Scale YouTube velocity
               </div>
 
-              <div className="flex flex-col gap-1.5 px-[10px] py-2 bg-[var(--ss-canvas)] rounded-[var(--ss-radius-md)]">
-                <div className="flex justify-between text-[12px] font-medium text-[var(--ss-text-strong)]">
-                  <span>+5,200 net subs</span>
-                  <span className="text-[var(--ss-accent-text)]">{s.accepted ? '74%' : '42%'}</span>
+              <div className="flex flex-col gap-1.5 px-3 py-2.5 bg-zinc-900/90 border border-zinc-800 rounded-[10px]">
+                <div className="flex justify-between text-[12px] font-medium text-zinc-200">
+                  <span className="inline-flex items-center gap-1">
+                    <TrendingUp size={12} className="text-sky-400" />
+                    <span>+5,200 net subs</span>
+                  </span>
+                  <span className="text-sky-300">{isAccepted ? '74%' : '42%'}</span>
                 </div>
-                <Meter value={s.accepted ? 74 : 42} tone="accent" />
-                <div className="text-[10px] text-[var(--ss-text-faint)]">
+                <Meter value={isAccepted ? 74 : 42} tone="accent" />
+                <div className="text-[10px] text-zinc-500">
                   Baseline 3.8k/mo · bounded target
                 </div>
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-[10px] text-[var(--ss-text-faint)]">Nov 1 – 30</span>
-                <Button
+                <span className="text-[11px] text-zinc-400">Nov 1 – Nov 30</span>
+                <span
+                  role="button"
+                  tabIndex={0}
                   data-target="accept-okr"
-                  variant={s.accepted ? 'secondary' : 'primary'}
-                  size="small"
-                  icon={s.accepted ? <Icon name="check" size={12} /> : undefined}
+                  onClick={() => setManualAccepted(!isAccepted)}
+                  onKeyDown={(e) =>
+                    (e.key === 'Enter' || e.key === ' ') && setManualAccepted(!isAccepted)
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[11px] font-medium border transition-all cursor-pointer select-none ${
+                    isAccepted
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30 hover:bg-emerald-500/20'
+                      : 'bg-gradient-to-b from-[#2b86ff] to-[#004eb8] text-white border-[#5a84bd] shadow-[inset_0_1px_0_rgba(255,255,255,0.3),inset_0_-1px_0_rgba(0,24,68,0.4)] hover:brightness-105'
+                  }`}
                 >
-                  {s.accepted ? 'Accepted' : 'Accept OKR'}
-                </Button>
+                  {isAccepted && <Check size={11} strokeWidth={2.5} />}
+                  <span>{isAccepted ? 'Accepted' : 'Accept OKR'}</span>
+                </span>
               </div>
-            </Card>
+            </div>
 
             <div
               data-target="rest"

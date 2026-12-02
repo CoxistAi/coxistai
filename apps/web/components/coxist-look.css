@@ -16,3 +16,20 @@
   --ss-radius-window: 12px;
   --ss-radius-pill: 999px;
 }
+
+.look-coxist .ss-stage[data-theme="dark"] {
+  --ss-canvas: #18181b;
+  --ss-surface: #202024;
+  --ss-chrome: #202024;
+  --ss-raised: #27272c;
+  --ss-line: rgba(255, 255, 255, 0.08);
+  --ss-line-faint: rgba(255, 255, 255, 0.05);
+  --ss-text-strong: #f4f4f5;
+  --ss-text: #a1a1aa;
+  --ss-text-faint: #71717a;
+  --ss-icon: #a1a1aa;
+  --ss-icon-faint: #52525b;
+  --ss-accent: #38bdf8;
+  --ss-accent-soft: rgba(56, 189, 248, 0.16);
+  --ss-accent-text: #7dd3fc;
+}
