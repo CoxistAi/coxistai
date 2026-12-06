@@ -5,6 +5,8 @@ import youtubeRoutes from "@/routes/youtube/youtube.route";
 import metaRoutes from "@/routes/meta/meta.route";
 import { errorHandler } from "@/middlewares/error.middleware";
 import { envConfig } from "@/config/env.config";
+import swaggerUi from "swagger-ui-express";
+import { openApiSpec, swaggerUiOptions } from "@/config/swagger";
 
 const app = Express();
 
@@ -30,6 +32,12 @@ app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/auth", youtubeRoutes);
 app.use("/api/v1/auth", metaRoutes);
 
+// OPENAPI / SWAGGER UI
+app.get("/docs.json", (_req, res) => {
+  res.status(200).json(openApiSpec);
+});
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec, swaggerUiOptions));
+
 // GLOBAL ERROR HANDLER
 app.use(errorHandler);
 
@@ -37,6 +45,8 @@ const PORT = envConfig.PORT || 4000;
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
+  console.log(`Swagger UI available at http://localhost:${PORT}/docs`);
+  console.log(`OpenAPI JSON available at http://localhost:${PORT}/docs.json`);
 });
 
 export default app;

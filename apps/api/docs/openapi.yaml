@@ -1,0 +1,1191 @@
+openapi: 3.1.0
+info:
+  title: Coxist AI Backend API
+  version: 1.0.0
+  description: |
+    REST API for the Coxist AI creator platform (`apps/api`).
+
+    Provides user profile management and OAuth 2.0 integration flows for
+    YouTube (Google) and Meta (Facebook Pages & Instagram Professional accounts).
+
+    ### Authentication & User Resolution Note
+    All endpoints are currently **unauthenticated** (no JWT/session middleware is
+    registered in `src/server.ts`). OAuth callback and status endpoints accept an
+    optional `userId`; when omitted, the backend falls back to the default
+    development user (`getOrCreateDefaultUser`).
+  contact:
+    name: Coxist AI Engineering
+servers:
+  - url: http://localhost:4000
+    description: Local development server (configurable via PORT environment variable)
+tags:
+  - name: Health
+    description: Service liveness and healthcheck endpoints
+  - name: Users
+    description: Creator user creation and lookup endpoints
+  - name: YouTube OAuth
+    description: Google / YouTube OAuth 2.0 authorization, callback, and integration status
+  - name: Meta OAuth
+    description: Meta (Facebook & Instagram) OAuth 2.0 authorization, callback, and integration status
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Healthcheck
+      description: Returns service liveness status and current ISO-8601 server timestamp.
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+              example:
+                status: ok
+                timestamp: "2026-12-03T15:00:00.000Z"
+
+  /api/v1/users:
+    post:
+      tags:
+        - Users
+      summary: Create or retrieve user by email
+      description: |
+        Creates a new user or returns the existing user matching the normalized
+        (trimmed, lowercase) email address. If `username` is omitted, defaults to
+        the local part of `email` (or `"creator"`).
+      operationId: createUser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+            example:
+              email: creator@example.com
+              username: creator_studio
+              fullName: Alex Rivera
+              avatarUrl: https://cdn.example.com/avatars/alex.png
+              timezone: America/New_York
+      responses:
+        "201":
+          description: User created or retrieved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserApiResponse"
+              example:
+                statusCode: 201
+                data:
+                  id: 7b4e4c5e-1c7a-4b9c-8a2d-5e4f3a2b1c0d
+                  email: creator@example.com
+                  username: creator_studio
+                  fullName: Alex Rivera
+                  avatarUrl: https://cdn.example.com/avatars/alex.png
+                  timezone: America/New_York
+                  createdAt: "2026-12-03T15:00:00.000Z"
+                message: User created or retrieved successfully.
+                success: true
+        "400":
+          description: Invalid or missing email address.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                success: false
+                statusCode: 400
+                message: Valid email is required.
+                errors: []
+
+  /api/v1/users/{id}:
+    get:
+      tags:
+        - Users
+      summary: Get user by ID
+      description: Fetches a single user profile by its UUID primary key.
+      operationId: getUserById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: User UUID.
+          schema:
+            type: string
+            format: uuid
+          example: 7b4e4c5e-1c7a-4b9c-8a2d-5e4f3a2b1c0d
+      responses:
+        "200":
+          description: User fetched successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserApiResponse"
+              example:
+                statusCode: 200
+                data:
+                  id: 7b4e4c5e-1c7a-4b9c-8a2d-5e4f3a2b1c0d
+                  email: creator@example.com
+                  username: creator_studio
+                  fullName: Alex Rivera
+                  avatarUrl: https://cdn.example.com/avatars/alex.png
+                  timezone: America/New_York
+                  createdAt: "2026-12-03T15:00:00.000Z"
+                message: User fetched successfully.
+                success: true
+        "404":
+          description: User not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                success: false
+                statusCode: 404
+                message: User with ID 7b4e4c5e-1c7a-4b9c-8a2d-5e4f3a2b1c0d not found.
+                errors: []
+
+  /api/v1/users/email/{email}:
+    get:
+      tags:
+        - Users
+      summary: Get user by email
+      description: Fetches a single user profile by email address (normalized to lowercase).
+      operationId: getUserByEmail
+      parameters:
+        - name: email
+          in: path
+          required: true
+          description: User email address.
+          schema:
+            type: string
+            format: email
+          example: creator@example.com
+      responses:
+        "200":
+          description: User fetched successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserApiResponse"
+              example:
+                statusCode: 200
+                data:
+                  id: 7b4e4c5e-1c7a-4b9c-8a2d-5e4f3a2b1c0d
+                  email: creator@example.com
+                  username: creator_studio
+                  fullName: Alex Rivera
+                  avatarUrl: https://cdn.example.com/avatars/alex.png
+                  timezone: America/New_York
+                  createdAt: "2026-12-03T15:00:00.000Z"
+                message: User fetched successfully.
+                success: true
+        "404":
+          description: User not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                success: false
+                statusCode: 404
+                message: User with email creator@example.com not found.
+                errors: []
+
+  /api/v1/auth/youtube/url:
+    get:
+      tags:
+        - YouTube OAuth
+      summary: Generate YouTube/Google OAuth URL
+      description: |
+        Generates a Google OAuth 2.0 consent URL requesting YouTube read-only,
+        YouTube Analytics read-only, and Google userinfo scopes with `access_type=offline`
+        and `prompt=consent`.
+      operationId: getYouTubeAuthUrl
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Optional CSRF/routing state token echoed in the OAuth URL. Defaults to a generated random hex token.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Google OAuth URL generated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleAuthUrlApiResponse"
+              example:
+                statusCode: 200
+                data:
+                  url: https://accounts.google.com/o/oauth2/v2/auth?client_id=...
+                  state: 9f8e7d6c5b4a3210
+                  scopes:
+                    - https://www.googleapis.com/auth/youtube.readonly
+                    - https://www.googleapis.com/auth/yt-analytics.readonly
+                    - https://www.googleapis.com/auth/userinfo.email
+                    - https://www.googleapis.com/auth/userinfo.profile
+                message: Google OAuth URL generated successfully.
+                success: true
+
+  /api/v1/auth/google/url:
+    get:
+      tags:
+        - YouTube OAuth
+      summary: Generate Google OAuth URL (alias)
+      description: Alias for `GET /api/v1/auth/youtube/url`.
+      operationId: getGoogleAuthUrl
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Optional CSRF/routing state token echoed in the OAuth URL.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Google OAuth URL generated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleAuthUrlApiResponse"
+
+  /api/v1/auth/youtube/callback:
+    post:
+      tags:
+        - YouTube OAuth
+      summary: Complete YouTube OAuth callback
+      description: |
+        Exchanges an authorization `code` with Google's OAuth token endpoint,
+        fetches the authenticated YouTube channel profile, encrypts tokens at rest,
+        and upserts the `YOUTUBE` integration record for the specified `userId`
+        (or the default dev user if omitted).
+      operationId: handleYouTubeCallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthCallbackRequest"
+            example:
+              code: 4/0AeanS0...
+              state: 9f8e7d6c5b4a3210
+              userId: 7b4e4c5e-1c7a-4b9c-8a2d-5e4f3a2b1c0d
+      responses:
+        "200":
+          description: YouTube account connected and synced successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YouTubeIntegrationApiResponse"
+              example:
+                statusCode: 200
+                data:
+                  integrationId: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+                  platform: YOUTUBE
+                  status: ACTIVE
+                  channel:
+                    channelId: UC_x5XG1OV2P6uZZ5FSM9Ttw
+                    channelTitle: Creator Studio
+                    channelHandle: "@creatorstudio"
+                    thumbnailUrl: https://yt3.ggpht.com/...
+                    subscriberCount: 125000
+                    videoCount: 84
+                    viewCount: 4200000
+                  scopes:
+                    - https://www.googleapis.com/auth/youtube.readonly
+                    - https://www.googleapis.com/auth/yt-analytics.readonly
+                    - https://www.googleapis.com/auth/userinfo.email
+                    - https://www.googleapis.com/auth/userinfo.profile
+                  lastSyncedAt: "2026-12-03T15:00:00.000Z"
+                message: YouTube account connected and synced successfully.
+                success: true
+        "400":
+          description: Missing authorization code or Google token exchange failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                success: false
+                statusCode: 400
+                message: Authorization code is required.
+                errors: []
+        "401":
+          description: Upstream YouTube Data API rejected the access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: Unexpected server or encryption error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/auth/google/callback:
+    post:
+      tags:
+        - YouTube OAuth
+      summary: Complete Google OAuth callback (alias)
+      description: Alias for `POST /api/v1/auth/youtube/callback`.
+      operationId: handleGoogleCallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OAuthCallbackRequest"
+      responses:
+        "200":
+          description: YouTube account connected and synced successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YouTubeIntegrationApiResponse"
+        "400":
+          description: Missing authorization code or Google token exchange failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Upstream YouTube Data API rejected the access token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: Unexpected server or encryption error.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/auth/youtube/status:
+    get:
+      tags:
+        - YouTube OAuth
+      summary: Get YouTube integration status
+      description: |
+        Returns the current YouTube connection status for `userId` (or the default
+        dev user if omitted).
+      operationId: getYouTubeStatus
+      parameters:
+        - name: userId
+          in: query
+          required: false
+          description: User UUID. Defaults to the default development user when omitted.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: YouTube integration status fetched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/YouTubeStatusApiResponse"
+              examples:
+                connected:
+                  summary: Connected YouTube integration
+                  value:
+                    statusCode: 200
+                    data:
+                      connected: true
+                      platform: YOUTUBE
+                      status: ACTIVE
+                      integrationId: a1b2c3d4-e5f6-7890-abcd-ef1234567890
+                      channelId: UC_x5XG1OV2P6uZZ5FSM9Ttw
+                      scopes:
+                        - https://www.googleapis.com/auth/youtube.readonly
+                      lastSyncedAt: "2026-12-03T15:00:00.000Z"
+                      tokenExpiresAt: "2026-12-03T16:00:00.000Z"
+                    message: YouTube integration status fetched.
+                    success: true
+                notConnected:
+                  summary: Not connected
+                  value:
+                    statusCode: 200
+                    data:
+                      connected: false
+                      platform: YOUTUBE
+                      status: NOT_CONNECTED
+                    message: YouTube integration status fetched.
+                    success: true
+
+  /api/v1/auth/meta/url:
+    get:
+      tags:
+        - Meta OAuth
+      summary: Generate Meta OAuth URL
+      description: |
+        Generates a Facebook/Meta OAuth v21.0 dialog URL for either Facebook Pages
+        or Instagram Professional accounts. Defaults `service` to `"facebook"`
+        unless `service=instagram` is passed.
+      operationId: getMetaAuthUrl
+      parameters:
+        - name: service
+          in: query
+          required: false
+          description: Target Meta service (`facebook` or `instagram`).
+          schema:
+            $ref: "#/components/schemas/MetaService"
+        - name: state
+          in: query
+          required: false
+          description: Optional CSRF/routing state token. Defaults to a random hex token.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Meta OAuth URL generated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaAuthUrlApiResponse"
+        "500":
+          description: Meta App ID is not configured in environment variables.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/auth/facebook/url:
+    get:
+      tags:
+        - Meta OAuth
+      summary: Generate Facebook OAuth URL
+      description: Generates a Meta OAuth v21.0 dialog URL defaulting `service` to `"facebook"`.
+      operationId: getFacebookAuthUrl
+      parameters:
+        - name: service
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/MetaService"
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Facebook OAuth URL generated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaAuthUrlApiResponse"
+        "500":
+          description: Meta App ID is not configured in environment variables.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/auth/instagram/url:
+    get:
+      tags:
+        - Meta OAuth
+      summary: Generate Instagram OAuth URL
+      description: Generates a Meta OAuth v21.0 dialog URL defaulting `service` to `"instagram"`.
+      operationId: getInstagramAuthUrl
+      parameters:
+        - name: service
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/MetaService"
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Instagram OAuth URL generated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaAuthUrlApiResponse"
+        "500":
+          description: Meta App ID is not configured in environment variables.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/auth/meta/callback:
+    post:
+      tags:
+        - Meta OAuth
+      summary: Complete Meta OAuth callback
+      description: |
+        Exchanges a Meta authorization `code` for a short-lived token, upgrades it
+        to a 60-day long-lived token when possible, fetches the Facebook Page or
+        linked Instagram Business/Creator profile, encrypts the token, and upserts
+        the `FACEBOOK` or `INSTAGRAM` integration.
+      operationId: handleMetaCallback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetaCallbackRequest"
+            example:
+              code: AQB9x...
+              state: 9f8e7d6c5b4a3210
+              service: instagram
+              userId: 7b4e4c5e-1c7a-4b9c-8a2d-5e4f3a2b1c0d
+      responses:
+        "200":
+          description: Meta account connected and synced successfully.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaIntegrationApiResponse"
+        "400":
+          description: Missing authorization code or Meta token exchange failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+              example:
+                success: false
+                statusCode: 400
+                message: Authorization code is required.
+                errors: []
+        "500":
+          description: Meta App credentials are not configured or an internal error occurred.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/auth/meta/status:
+    get:
+      tags:
+        - Meta OAuth
+      summary: Get Meta integration status
+      description: |
+        Returns the Facebook or Instagram integration status for `userId` (or the
+        default dev user when omitted). Controlled by the `platform` query parameter
+        (defaults to `facebook`).
+      operationId: getMetaStatus
+      parameters:
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: platform
+          in: query
+          required: false
+          description: Target platform (`facebook` or `instagram`, case-insensitive).
+          schema:
+            type: string
+            enum:
+              - facebook
+              - instagram
+              - FACEBOOK
+              - INSTAGRAM
+      responses:
+        "200":
+          description: Meta integration status fetched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaStatusApiResponse"
+
+  /api/v1/auth/facebook/status:
+    get:
+      tags:
+        - Meta OAuth
+      summary: Get Facebook integration status
+      description: Returns the Facebook integration status for `userId` (defaults platform to `"facebook"`).
+      operationId: getFacebookStatus
+      parameters:
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: platform
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - facebook
+              - instagram
+              - FACEBOOK
+              - INSTAGRAM
+      responses:
+        "200":
+          description: Facebook integration status fetched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaStatusApiResponse"
+
+  /api/v1/auth/instagram/status:
+    get:
+      tags:
+        - Meta OAuth
+      summary: Get Instagram integration status
+      description: Returns the Instagram integration status for `userId` (defaults platform to `"instagram"`).
+      operationId: getInstagramStatus
+      parameters:
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: platform
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - facebook
+              - instagram
+              - FACEBOOK
+              - INSTAGRAM
+      responses:
+        "200":
+          description: Instagram integration status fetched.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaStatusApiResponse"
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+        timestamp:
+          type: string
+          format: date-time
+
+    ApiError:
+      type: object
+      required:
+        - success
+        - statusCode
+        - message
+        - errors
+      properties:
+        success:
+          type: boolean
+          enum:
+            - false
+        statusCode:
+          type: integer
+        message:
+          type: string
+        errors:
+          type: array
+          items: {}
+        stack:
+          type: string
+          description: Included only when `NODE_ENV === "development"`.
+
+    IntegrationStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - NEEDS_REAUTH
+        - REVOKED
+
+    MetaService:
+      type: string
+      enum:
+        - facebook
+        - instagram
+
+    CreateUserRequest:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+          format: email
+          description: Must be a non-empty string containing `@`. Normalized to lowercase.
+        username:
+          type: string
+        fullName:
+          type: string
+        avatarUrl:
+          type: string
+          format: uri
+        timezone:
+          type: string
+
+    UserProfile:
+      type: object
+      required:
+        - id
+        - email
+        - username
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+        fullName:
+          type:
+            - string
+            - "null"
+        avatarUrl:
+          type:
+            - string
+            - "null"
+        timezone:
+          type:
+            - string
+            - "null"
+        createdAt:
+          type: string
+          format: date-time
+
+    UserApiResponse:
+      type: object
+      required:
+        - statusCode
+        - data
+        - message
+        - success
+      properties:
+        statusCode:
+          type: integer
+        data:
+          $ref: "#/components/schemas/UserProfile"
+        message:
+          type: string
+        success:
+          type: boolean
+          enum:
+            - true
+
+    GoogleAuthUrlResponse:
+      type: object
+      required:
+        - url
+        - state
+        - scopes
+      properties:
+        url:
+          type: string
+          format: uri
+        state:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+
+    GoogleAuthUrlApiResponse:
+      type: object
+      required:
+        - statusCode
+        - data
+        - message
+        - success
+      properties:
+        statusCode:
+          type: integer
+        data:
+          $ref: "#/components/schemas/GoogleAuthUrlResponse"
+        message:
+          type: string
+        success:
+          type: boolean
+          enum:
+            - true
+
+    OAuthCallbackRequest:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          description: Authorization code returned by the OAuth provider.
+        state:
+          type: string
+        userId:
+          type: string
+          format: uuid
+          description: Optional user UUID. Falls back to the default dev user if omitted.
+
+    MetaCallbackRequest:
+      allOf:
+        - $ref: "#/components/schemas/OAuthCallbackRequest"
+        - type: object
+          properties:
+            service:
+              $ref: "#/components/schemas/MetaService"
+
+    YouTubeChannelProfile:
+      type: object
+      required:
+        - channelId
+        - channelTitle
+      properties:
+        channelId:
+          type: string
+        channelTitle:
+          type: string
+        channelHandle:
+          type:
+            - string
+            - "null"
+        thumbnailUrl:
+          type:
+            - string
+            - "null"
+        subscriberCount:
+          type:
+            - integer
+            - "null"
+        videoCount:
+          type:
+            - integer
+            - "null"
+        viewCount:
+          type:
+            - integer
+            - "null"
+
+    YouTubeIntegrationResponse:
+      type: object
+      required:
+        - integrationId
+        - platform
+        - status
+        - channel
+        - scopes
+      properties:
+        integrationId:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum:
+            - YOUTUBE
+        status:
+          $ref: "#/components/schemas/IntegrationStatus"
+        channel:
+          $ref: "#/components/schemas/YouTubeChannelProfile"
+        scopes:
+          type: array
+          items:
+            type: string
+        lastSyncedAt:
+          type: string
+          format: date-time
+
+    YouTubeIntegrationApiResponse:
+      type: object
+      required:
+        - statusCode
+        - data
+        - message
+        - success
+      properties:
+        statusCode:
+          type: integer
+        data:
+          $ref: "#/components/schemas/YouTubeIntegrationResponse"
+        message:
+          type: string
+        success:
+          type: boolean
+          enum:
+            - true
+
+    YouTubeStatusResponse:
+      type: object
+      required:
+        - connected
+        - platform
+        - status
+      properties:
+        connected:
+          type: boolean
+        platform:
+          type: string
+          enum:
+            - YOUTUBE
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - NEEDS_REAUTH
+            - REVOKED
+            - NOT_CONNECTED
+        integrationId:
+          type: string
+          format: uuid
+        channelId:
+          type:
+            - string
+            - "null"
+        scopes:
+          type: array
+          items:
+            type: string
+        lastSyncedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        tokenExpiresAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+
+    YouTubeStatusApiResponse:
+      type: object
+      required:
+        - statusCode
+        - data
+        - message
+        - success
+      properties:
+        statusCode:
+          type: integer
+        data:
+          $ref: "#/components/schemas/YouTubeStatusResponse"
+        message:
+          type: string
+        success:
+          type: boolean
+          enum:
+            - true
+
+    MetaAuthUrlResponse:
+      type: object
+      required:
+        - url
+        - state
+        - service
+        - scopes
+      properties:
+        url:
+          type: string
+          format: uri
+        state:
+          type: string
+        service:
+          $ref: "#/components/schemas/MetaService"
+        scopes:
+          type: array
+          items:
+            type: string
+
+    MetaAuthUrlApiResponse:
+      type: object
+      required:
+        - statusCode
+        - data
+        - message
+        - success
+      properties:
+        statusCode:
+          type: integer
+        data:
+          $ref: "#/components/schemas/MetaAuthUrlResponse"
+        message:
+          type: string
+        success:
+          type: boolean
+          enum:
+            - true
+
+    FacebookPageProfile:
+      type: object
+      required:
+        - pageId
+        - pageName
+      properties:
+        pageId:
+          type: string
+        pageName:
+          type: string
+        category:
+          type:
+            - string
+            - "null"
+        followersCount:
+          type:
+            - integer
+            - "null"
+        fanCount:
+          type:
+            - integer
+            - "null"
+        pictureUrl:
+          type:
+            - string
+            - "null"
+
+    InstagramAccountProfile:
+      type: object
+      required:
+        - instagramUserId
+        - username
+      properties:
+        instagramUserId:
+          type: string
+        username:
+          type: string
+        name:
+          type:
+            - string
+            - "null"
+        profilePictureUrl:
+          type:
+            - string
+            - "null"
+        followersCount:
+          type:
+            - integer
+            - "null"
+        mediaCount:
+          type:
+            - integer
+            - "null"
+
+    MetaIntegrationResponse:
+      type: object
+      required:
+        - integrationId
+        - platform
+        - status
+        - scopes
+      properties:
+        integrationId:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum:
+            - FACEBOOK
+            - INSTAGRAM
+        status:
+          $ref: "#/components/schemas/IntegrationStatus"
+        facebookPage:
+          $ref: "#/components/schemas/FacebookPageProfile"
+        instagramAccount:
+          $ref: "#/components/schemas/InstagramAccountProfile"
+        scopes:
+          type: array
+          items:
+            type: string
+        lastSyncedAt:
+          type: string
+          format: date-time
+
+    MetaIntegrationApiResponse:
+      type: object
+      required:
+        - statusCode
+        - data
+        - message
+        - success
+      properties:
+        statusCode:
+          type: integer
+        data:
+          $ref: "#/components/schemas/MetaIntegrationResponse"
+        message:
+          type: string
+        success:
+          type: boolean
+          enum:
+            - true
+
+    MetaStatusResponse:
+      type: object
+      required:
+        - connected
+        - platform
+        - status
+      properties:
+        connected:
+          type: boolean
+        platform:
+          type: string
+          enum:
+            - FACEBOOK
+            - INSTAGRAM
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - NEEDS_REAUTH
+            - REVOKED
+            - NOT_CONNECTED
+        integrationId:
+          type: string
+          format: uuid
+        instagramUserId:
+          type:
+            - string
+            - "null"
+        scopes:
+          type: array
+          items:
+            type: string
+        lastSyncedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        tokenExpiresAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+
+    MetaStatusApiResponse:
+      type: object
+      required:
+        - statusCode
+        - data
+        - message
+        - success
+      properties:
+        statusCode:
+          type: integer
+        data:
+          $ref: "#/components/schemas/MetaStatusResponse"
+        message:
+          type: string
+        success:
+          type: boolean
+          enum:
+            - true
