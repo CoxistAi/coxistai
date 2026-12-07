@@ -36,7 +36,11 @@ app.use("/api/v1/auth", metaRoutes);
 app.get("/docs.json", (_req, res) => {
   res.status(200).json(openApiSpec);
 });
-app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec, swaggerUiOptions));
+app.use(
+  "/docs",
+  swaggerUi.serve,
+  swaggerUi.setup(openApiSpec, swaggerUiOptions),
+);
 
 // GLOBAL ERROR HANDLER
 app.use(errorHandler);
