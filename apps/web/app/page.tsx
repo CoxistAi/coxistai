@@ -3,15 +3,14 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { CoxistHero } from "../components/CoxistHero";
 import { CoxistBento } from "../components/CoxistBento";
-import { CoxistComparison } from "../components/CoxistComparison";
+import { ConnectMap } from "../components/ClonedComponent/ConnectMap/ConnectMap";
 import { CoxistPricing } from "../components/CoxistPricing";
 import { CoxistFaq } from "../components/CoxistFaq";
 import { PixelGrid } from "../components/PixelGrid";
 import { LiquidMetalButton } from "../components/ui/liquid-metal-button";
 import { Agentation } from "agentation";
 
-
-const CTA_CLASS = "t-surface-primary h-10 px-[16px]";
+const CTA_CLASS = "t-surface-primary h-10 px-[14px]";
 
 const NAV_CTA_CLASS = "t-surface-primary h-8 px-[14px]";
 
@@ -22,7 +21,7 @@ const NAV_SECONDARY_CLASS = "t-surface-secondary h-8 px-[12px]";
 export default function HomePage() {
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#0f172a]">
-       {process.env.NODE_ENV === "development" && <Agentation />}
+      {process.env.NODE_ENV === "development" && <Agentation />}
       {/* Navigation */}
       <nav className="sticky top-0 z-50 bg-white/88 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-[1120px] mx-auto px-6 py-[14px] flex items-center justify-between">
@@ -91,12 +90,13 @@ export default function HomePage() {
             />
           </div>
 
-          <h1 className="text-[36px] md:text-[56px] font-medium leading-[1.06] tracking-[-0.04em] max-w-[820px] mb-5 text-slate-900">
-            All your creator metrics in one view.{" "}
-            <span className="text-[#0063e1]">AI goals that make sense.</span>
+          <h1 className="text-[36px] md:text-[56px]  font-medium leading-[1.06] tracking-[-0.04em] max-w-[820px] mb-5 text-slate-900">
+            All your <span className="text-[#0063e1]"> creator metrics </span>{" "}
+            <br /> in one view. <br />
+            {/* <span >AI goals that make sense.</span> */}
           </h1>
 
-          <p className="text-[18px] leading-[1.6] tracking-[-0.01em] text-slate-500 max-w-[640px] mb-[30px]">
+          <p className="text-[16px] leading-[1.6] tracking-[-0.01em] text-slate-500 max-w-[640px] mb-[30px]">
             Connect YouTube, Instagram, and Facebook in one clean dashboard. Set
             channel-specific identity pills, get trend-bounded OKRs, and read a
             plain-language digest every Monday.
@@ -157,7 +157,7 @@ export default function HomePage() {
           </p>
         </div>
 
-        <CoxistComparison />
+        <ConnectMap />
       </section>
 
       {/* Pricing */}
