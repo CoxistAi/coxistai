@@ -1,5 +1,10 @@
 import { envConfig } from "@/config/env.config";
 import { encryptToken } from "@/utils/encryption.util";
+import {
+  createSignedOAuthState,
+  verifySignedOAuthState,
+} from "@/utils/oauthState.util";
+import { userRepository } from "@/repositories/user/user.repository";
 import { metaRepository } from "@/repositories/meta/meta.repository";
 import { ApiError } from "@repo/shared/utils/apiError.util";
 import type {
@@ -61,19 +66,18 @@ export class MetaService {
       throw new ApiError(500, "Meta APP_ID is not configured in server environment");
     }
 
-    const finalRedirectUri = redirectUri || envConfig.GCP_REDIRECT_URI;
+    const finalRedirectUri = redirectUri || envConfig.META_REDIRECT_URI;
     const normalizedService: MetaServiceType =
       service?.toLowerCase() === "instagram" ? "instagram" : "facebook";
 
     const scopes = this.resolveScopes(normalizedService);
 
-    // Encode state so Meta echoes service and optional userId back in callback
-    const statePayload = JSON.stringify({
+    // Sign state with HMAC-SHA256 + nonce + expiry to prevent CSRF/account-linking tampering
+    const finalState = createSignedOAuthState({
       service: normalizedService,
-      userId: userId || null,
-      customState: state || "meta_connect",
+      userId: userId ?? null,
+      customState: state,
     });
-    const finalState = Buffer.from(statePayload).toString("base64url");
 
     const queryParams = new URLSearchParams({
       client_id: appId,
@@ -114,29 +118,24 @@ export class MetaService {
       );
     }
 
-    const finalRedirectUri = redirectUri || envConfig.GCP_REDIRECT_URI;
+    const finalRedirectUri = redirectUri || envConfig.META_REDIRECT_URI;
 
-    // Decode state if available to extract service and userId
+    // Verify HMAC-signed state if supplied to extract service and userId safely
     let resolvedService: MetaServiceType =
       params.service?.toLowerCase() === "instagram" ? "instagram" : "facebook";
     let resolvedUserId = params.userId;
 
     if (params.state) {
-      try {
-        const decoded = JSON.parse(
-          Buffer.from(params.state, "base64url").toString("utf8"),
-        );
-        if (decoded.service) {
-          resolvedService =
-            decoded.service.toLowerCase() === "instagram"
-              ? "instagram"
-              : "facebook";
-        }
-        if (decoded.userId && !resolvedUserId) resolvedUserId = decoded.userId;
-      } catch {
-        if (params.state.toLowerCase().includes("instagram")) {
-          resolvedService = "instagram";
-        }
+      const verified = verifySignedOAuthState(params.state);
+      if (!verified) {
+        throw new ApiError(400, "Invalid or expired OAuth state parameter");
+      }
+      resolvedService =
+        verified.service.toLowerCase() === "instagram"
+          ? "instagram"
+          : "facebook";
+      if (verified.userId && !resolvedUserId) {
+        resolvedUserId = verified.userId;
       }
     }
 
@@ -192,10 +191,16 @@ export class MetaService {
     const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000);
     const accessTokenEnc = encryptToken(accessToken);
 
-    // 3. Resolve user
-    const user = resolvedUserId
-      ? { id: resolvedUserId }
-      : await metaRepository.getOrCreateDefaultUser();
+    // 3. Resolve & verify user
+    let user;
+    if (resolvedUserId) {
+      user = await userRepository.findById(resolvedUserId);
+      if (!user) {
+        throw new ApiError(404, `User not found with id: ${resolvedUserId}`);
+      }
+    } else {
+      user = await userRepository.getOrCreateDefaultUser();
+    }
 
     // 4. Handle Platform-Specific Ingestion & Persistence
     if (resolvedService === "instagram") {

@@ -18,6 +18,10 @@
     ├── openapi-and-swagger-docs.md        # OpenAPI 3.1.0 & Swagger UI (/docs, /docs.json)
     ├── dynamic-error-boundary.md          # Global dynamic error boundary (error.middleware.ts)
     └── server-and-shared-packages.md      # server.ts updates, route map & shared package outputs
+└── bugs&errors/
+    ├── README.md                          # Health check across mock user, YouTube APIs, credentials, pills & sync
+    ├── backend-bugs-and-errors.md         # B-01..B-12 verified backend bugs & anti-patterns
+    └── frontend-bugs-and-errors.md        # F-01..F-08 verified frontend disconnects & dead code
 ```
 
 ## Branch State Summary

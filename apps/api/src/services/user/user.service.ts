@@ -5,6 +5,8 @@ import type {
   CreateUserPayload,
 } from "@repo/shared/types/user.type";
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export class UserService {
   /**
    * Create or find existing user from email (no password needed).
@@ -12,18 +14,20 @@ export class UserService {
   async createOrGetUser(payload: CreateUserPayload): Promise<UserProfile> {
     const { email } = payload;
 
-    if (!email || typeof email !== "string" || !email.includes("@")) {
+    const trimmedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+    if (!EMAIL_REGEX.test(trimmedEmail)) {
       throw new ApiError(400, "Valid email address is required");
     }
 
-    const trimmedEmail = email.trim().toLowerCase();
+    const explicitUsername = payload.username?.trim();
     // Default username from email prefix if not supplied (e.g. john@gmail.com -> john)
     const username =
-      payload.username?.trim() || trimmedEmail.split("@")[0] || "creator";
+      explicitUsername || trimmedEmail.split("@")[0] || "creator";
 
     const user = await userRepository.upsertUser({
       email: trimmedEmail,
       username,
+      updateUsername: Boolean(explicitUsername),
     });
 
     return {

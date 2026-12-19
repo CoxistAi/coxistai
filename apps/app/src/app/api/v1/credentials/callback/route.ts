@@ -15,15 +15,18 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Determine service target from state parameter
+  // Determine service target from state parameter (supports signed `payload.sig` and legacy plain base64url)
   let targetService = "youtube";
   if (state) {
     try {
-      const decoded = JSON.parse(
-        Buffer.from(state, "base64url").toString("utf8"),
-      );
-      if (decoded.service) {
-        targetService = decoded.service.toLowerCase();
+      const encodedPayload = state.includes(".") ? state.split(".")[0] : state;
+      if (encodedPayload) {
+        const decoded = JSON.parse(
+          Buffer.from(encodedPayload, "base64url").toString("utf8"),
+        );
+        if (decoded.service) {
+          targetService = String(decoded.service).toLowerCase();
+        }
       }
     } catch {
       if (state.toLowerCase().includes("instagram")) targetService = "instagram";
@@ -37,7 +40,10 @@ export async function GET(request: NextRequest) {
     : "/api/v1/auth/google/callback";
 
   try {
-    const apiBaseUrl = process.env.API_BASE_URL || "http://localhost:4000";
+    const apiBaseUrl =
+      process.env.API_BASE_URL ||
+      process.env.NEXT_PUBLIC_API_BASE_URL ||
+      "http://localhost:4000";
     const redirectUri = `${baseUrl}/api/v1/credentials/callback`;
 
     // Dispatch token exchange & persistence to backend API

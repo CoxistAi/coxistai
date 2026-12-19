@@ -49,20 +49,30 @@ model User {
   username  String
   email     String   @unique
   createdAt DateTime @default(now())
+
+  integrations    Integration[]
+  okrs            Okr[]
+  weeklySummaries WeeklySummary[]
+  subscriptions   Subscription[]
 }
 
 model Integration {
   id           String            @id @default(cuid())
   userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   platform     Platform
   status       IntegrationStatus @default(ACTIVE)
   lastSyncedAt DateTime?
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
-  youtube   YouTubeIntegration?
-  instagram InstagramIntegration?
-  facebook  FacebookIntegration?
+  youtube            YouTubeIntegration?
+  instagram          InstagramIntegration?
+  facebook           FacebookIntegration?
+  identityPills      IdentityPill[]
+  analyticsSnapshots AnalyticsSnapshot[]
+  contentSnapshots   ContentSnapshot[]
+  okrs               Okr[]
 
   @@unique([userId, platform])
 }
@@ -106,18 +116,20 @@ model FacebookIntegration {
 }
 
 model IdentityPill {
-  id            String     @id @default(cuid())
+  id            String      @id @default(cuid())
   integrationId String
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   label         String
   source        PillSource
-  createdAt     DateTime   @default(now())
+  createdAt     DateTime    @default(now())
 
   @@unique([integrationId, label])
 }
 
 model AnalyticsSnapshot {
-  id             String   @id @default(cuid())
+  id             String      @id @default(cuid())
   integrationId  String
+  integration    Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   date           DateTime
   metrics        Json
   scope          String
@@ -128,8 +140,9 @@ model AnalyticsSnapshot {
 }
 
 model ContentSnapshot {
-  id            String    @id @default(cuid())
+  id            String      @id @default(cuid())
   integrationId String
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   externalId    String
   title         String?
   publishedAt   DateTime?
@@ -140,20 +153,23 @@ model ContentSnapshot {
 }
 
 model Okr {
-  id            String    @id @default(cuid())
+  id            String      @id @default(cuid())
   userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   integrationId String
+  integration   Integration @relation(fields: [integrationId], references: [id], onDelete: Cascade)
   objective     String
   keyResults    Json
-  status        OkrStatus @default(SUGGESTED)
+  status        OkrStatus   @default(SUGGESTED)
   periodStart   DateTime
   periodEnd     DateTime
-  createdAt     DateTime  @default(now())
+  createdAt     DateTime    @default(now())
 }
 
 model WeeklySummary {
   id        String   @id @default(cuid())
   userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   weekStart DateTime
   content   Json
   createdAt DateTime @default(now())
@@ -164,6 +180,7 @@ model WeeklySummary {
 model Subscription {
   id                 String             @id @default(cuid())
   userId             String
+  user               User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   planType           PlanType           @default(TRIAL)
   status             SubscriptionStatus @default(TRIALING)
   trialEndsAt        DateTime?

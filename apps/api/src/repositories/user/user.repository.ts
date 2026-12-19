@@ -21,17 +21,32 @@ export class UserRepository {
 
   /**
    * Create or update a user without a password (mock / email-based sign-in).
+   * Only overwrites username when explicitly provided.
    */
-  async upsertUser(params: { email: string; username: string }) {
-    const { email, username } = params;
+  async upsertUser(params: {
+    email: string;
+    username: string;
+    updateUsername?: boolean;
+  }) {
+    const { email, username, updateUsername = false } = params;
     return prisma.user.upsert({
       where: { email },
-      update: { username },
+      update: updateUsername ? { username } : {},
       create: {
         email,
         username,
       },
     });
+  }
+
+  /**
+   * Single source of truth for the default development/demo user.
+   */
+  async getOrCreateDefaultUser(
+    email = "creator@coxist.ai",
+    username = "creator",
+  ) {
+    return this.upsertUser({ email, username, updateUsername: false });
   }
 }
 

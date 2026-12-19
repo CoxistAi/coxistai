@@ -1,5 +1,10 @@
 import { envConfig } from "@/config/env.config";
 import { encryptToken } from "@/utils/encryption.util";
+import {
+  createSignedOAuthState,
+  verifySignedOAuthState,
+} from "@/utils/oauthState.util";
+import { userRepository } from "@/repositories/user/user.repository";
 import { youtubeRepository } from "@/repositories/youtube/youtube.repository";
 import { ApiError } from "@repo/shared/utils/apiError.util";
 import type {
@@ -44,19 +49,17 @@ export class YouTubeService {
     const { redirectUri, state, service, userId } = params;
     const finalRedirectUri = redirectUri || envConfig.GCP_REDIRECT_URI;
 
-    // Detect service target from explicit service parameter or state
     const normalizedService =
-      (service || (state?.toLowerCase().includes("youtube") ? "youtube" : "youtube")).toLowerCase();
+      service?.trim().toLowerCase() === "google" ? "google" : "youtube";
 
     const scopes = this.resolveScopes(normalizedService);
 
-    // Encode state so Google echoes service and optional userId back in callback
-    const statePayload = JSON.stringify({
+    // Sign state with HMAC-SHA256 + nonce + expiry to prevent CSRF/account-linking tampering
+    const finalState = createSignedOAuthState({
       service: normalizedService,
-      userId: userId || null,
-      customState: state || "youtube_connect",
+      userId: userId ?? null,
+      customState: state,
     });
-    const finalState = Buffer.from(statePayload).toString("base64url");
 
     const queryParams = new URLSearchParams({
       client_id: envConfig.GCP_CLIENT_ID,
@@ -92,21 +95,16 @@ export class YouTubeService {
     const { code, redirectUri } = params;
     const finalRedirectUri = redirectUri || envConfig.GCP_REDIRECT_URI;
 
-    // Decode state if available to extract service and userId
-    let resolvedService = params.service || "youtube";
+    // Verify HMAC-signed state if supplied to extract userId safely
     let resolvedUserId = params.userId;
 
     if (params.state) {
-      try {
-        const decoded = JSON.parse(
-          Buffer.from(params.state, "base64url").toString("utf8"),
-        );
-        if (decoded.service) resolvedService = decoded.service;
-        if (decoded.userId && !resolvedUserId) resolvedUserId = decoded.userId;
-      } catch {
-        if (params.state.toLowerCase().includes("youtube")) {
-          resolvedService = "youtube";
-        }
+      const verified = verifySignedOAuthState(params.state);
+      if (!verified) {
+        throw new ApiError(400, "Invalid or expired OAuth state parameter");
+      }
+      if (verified.userId && !resolvedUserId) {
+        resolvedUserId = verified.userId;
       }
     }
 
@@ -148,10 +146,16 @@ export class YouTubeService {
     // 2. Fetch the connected YouTube Channel info
     const channelProfile = await this.fetchYouTubeChannelProfile(tokenData.access_token);
 
-    // 3. Resolve user (use provided/decoded userId or default development user)
-    const user = resolvedUserId
-      ? { id: resolvedUserId }
-      : await youtubeRepository.getOrCreateDefaultUser();
+    // 3. Resolve & verify user (use validated userId or default development mock user)
+    let user;
+    if (resolvedUserId) {
+      user = await userRepository.findById(resolvedUserId);
+      if (!user) {
+        throw new ApiError(404, `User not found with id: ${resolvedUserId}`);
+      }
+    } else {
+      user = await userRepository.getOrCreateDefaultUser();
+    }
 
     // 4. Encrypt sensitive tokens
     const accessTokenEnc = encryptToken(tokenData.access_token);
@@ -159,8 +163,15 @@ export class YouTubeService {
       ? encryptToken(tokenData.refresh_token)
       : null;
 
-    const tokenExpiresAt = new Date(Date.now() + tokenData.expires_in * 1000);
-    const grantedScopes = tokenData.scope.split(" ");
+    const expiresInSeconds =
+      typeof tokenData.expires_in === "number" && tokenData.expires_in > 0
+        ? tokenData.expires_in
+        : 3600;
+    const tokenExpiresAt = new Date(Date.now() + expiresInSeconds * 1000);
+    const grantedScopes =
+      typeof tokenData.scope === "string" && tokenData.scope.trim()
+        ? tokenData.scope.trim().split(/\s+/)
+        : [];
 
     // 5. Persist into the database via Repository
     const { integration } = await youtubeRepository.upsertYouTubeIntegration({
@@ -239,7 +250,7 @@ export class YouTubeService {
   async getStatus(userId?: string | undefined) {
     const user = userId
       ? { id: userId }
-      : await youtubeRepository.getOrCreateDefaultUser();
+      : await userRepository.getOrCreateDefaultUser();
 
     const integration = await youtubeRepository.findYouTubeIntegration(user.id);
     if (!integration) {

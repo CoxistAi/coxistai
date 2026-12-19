@@ -6,6 +6,7 @@ interface PlatformCredentialCardProps {
   platform: PlatformCredentialItem;
   pillInput: string;
   pillError: string | null;
+  connectionError?: string | null;
   isUpdating: boolean;
   onPillInputChange: (value: string) => void;
   onAddPill: () => void;
@@ -17,6 +18,7 @@ export function PlatformCredentialCard({
   platform,
   pillInput,
   pillError,
+  connectionError,
   isUpdating,
   onPillInputChange,
   onAddPill,
@@ -168,6 +170,14 @@ export function PlatformCredentialCard({
       </div>
 
       <div className="mt-5 border-t border-zinc-100 pt-3 dark:border-zinc-800/80">
+        {connectionError && (
+          <p
+            role="alert"
+            className="mb-2 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+          >
+            {connectionError}
+          </p>
+        )}
         <button
           type="button"
           disabled={isUpdating}
@@ -184,12 +194,10 @@ export function PlatformCredentialCard({
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
           )}
           {isUpdating
-            ? "Updating..."
-            : isConnected
-              ? "Simulate Re-auth Need"
-              : isNeedsReauth
-                ? "Reconnect Platform"
-                : `Connect ${platform.name}`}
+            ? "Connecting..."
+            : isConnected || isNeedsReauth
+              ? "Reconnect Platform"
+              : `Connect ${platform.name}`}
         </button>
       </div>
     </div>

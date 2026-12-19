@@ -2,20 +2,6 @@ import { prisma } from "@/prisma/client";
 
 export class YouTubeRepository {
   /**
-   * Find or create the default user for development/demo.
-   */
-  async getOrCreateDefaultUser(email = "creator@coxist.ai", username = "creator") {
-    return prisma.user.upsert({
-      where: { email },
-      update: {},
-      create: {
-        email,
-        username,
-      },
-    });
-  }
-
-  /**
    * Find active YouTube integration for a user.
    */
   async findYouTubeIntegration(userId: string) {
@@ -33,7 +19,8 @@ export class YouTubeRepository {
   }
 
   /**
-   * Save or update YouTube OAuth credential records.
+   * Atomically save or update YouTube OAuth credential records.
+   * Leaves lastSyncedAt null on initial connection until an analytics sync runs.
    */
   async upsertYouTubeIntegration(params: {
     userId: string;
@@ -52,49 +39,48 @@ export class YouTubeRepository {
       tokenExpiresAt,
     } = params;
 
-    // 1. Upsert parent Integration record
-    const integration = await prisma.integration.upsert({
-      where: {
-        userId_platform: {
+    return prisma.$transaction(async (tx) => {
+      const integration = await tx.integration.upsert({
+        where: {
+          userId_platform: {
+            userId,
+            platform: "YOUTUBE",
+          },
+        },
+        update: {
+          status: "ACTIVE",
+        },
+        create: {
           userId,
           platform: "YOUTUBE",
+          status: "ACTIVE",
+          lastSyncedAt: null,
         },
-      },
-      update: {
-        status: "ACTIVE",
-        lastSyncedAt: new Date(),
-      },
-      create: {
-        userId,
-        platform: "YOUTUBE",
-        status: "ACTIVE",
-        lastSyncedAt: new Date(),
-      },
-    });
+      });
 
-    // 2. Upsert child YouTubeIntegration record
-    const youtube = await prisma.youTubeIntegration.upsert({
-      where: {
-        integrationId: integration.id,
-      },
-      update: {
-        channelUserId,
-        accessTokenEnc,
-        ...(refreshTokenEnc ? { refreshTokenEnc } : {}),
-        scopes,
-        tokenExpiresAt: tokenExpiresAt ?? null,
-      },
-      create: {
-        integrationId: integration.id,
-        channelUserId,
-        accessTokenEnc,
-        refreshTokenEnc: refreshTokenEnc ?? null,
-        scopes,
-        tokenExpiresAt: tokenExpiresAt ?? null,
-      },
-    });
+      const youtube = await tx.youTubeIntegration.upsert({
+        where: {
+          integrationId: integration.id,
+        },
+        update: {
+          channelUserId,
+          accessTokenEnc,
+          ...(refreshTokenEnc ? { refreshTokenEnc } : {}),
+          scopes,
+          tokenExpiresAt: tokenExpiresAt ?? null,
+        },
+        create: {
+          integrationId: integration.id,
+          channelUserId,
+          accessTokenEnc,
+          refreshTokenEnc: refreshTokenEnc ?? null,
+          scopes,
+          tokenExpiresAt: tokenExpiresAt ?? null,
+        },
+      });
 
-    return { integration, youtube };
+      return { integration, youtube };
+    });
   }
 
   /**
